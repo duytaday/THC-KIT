@@ -1,4 +1,7 @@
+import copy
 import unittest
+from unittest.mock import patch
+from engine import edit
 from engine.layouts import resolve, options, intersects
 
 
@@ -24,6 +27,18 @@ class LayoutTests(unittest.TestCase):
         for size in (True,float('nan'),.17,.37):
             with self.assertRaises(ValueError):options({'pip_width':size})
         with self.assertRaises(ValueError):options({'layout':'presenter_split'})
+
+    def test_wide_crop_from_source_preserves_result_and_rejects_clipping(self):
+        clip = dict(id='screen', file='fixture.mp4', start=4, end=8,
+                    landscape_crop=[960,540,60,360],
+                    anchors={'result_roi_source':[140,500,700,90]})
+        with patch('engine.edit.stream', return_value={'width':1080,'height':1920}):
+            plan = {'proof':[copy.deepcopy(clip)]}
+            edit.adapt_profile(plan,'16:9')
+            self.assertEqual(plan['proof'][0]['anchors']['result_roi'], [160,280,1400,180])
+            clip['landscape_crop'] = [300,300,100,400]
+            with self.assertRaisesRegex(ValueError,'result_roi'):
+                edit.adapt_profile({'proof':[clip]},'16:9')
 
 
 if __name__=='__main__':unittest.main()

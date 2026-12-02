@@ -6,7 +6,10 @@ def stem(name):return unicodedata.normalize('NFC',Path(name).stem).strip().casef
 
 def match_scripts(jobs,assets,ids,scripts):
     candidates={}
-    for key in ids:candidates.setdefault(stem(assets[key]['name']),[]).append(key)
+    for key in ids:
+        asset = assets[key]
+        for alias in {stem(asset['name']), stem(asset.get('original_name', asset['name']))}:
+            candidates.setdefault(alias, []).append(key)
     groups={}
     for script in scripts:
         if not isinstance(script.get('text'),str) or not script['text'].strip():raise ValueError('Each script needs non-empty text.')

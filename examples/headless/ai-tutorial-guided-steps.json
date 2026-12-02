@@ -1,0 +1,46 @@
+{
+  "format": "thc-template/1",
+  "name": "Khóa học AI · Các bước rõ",
+  "version": 1,
+  "series": "ai-tutorial-guided-steps",
+  "defaults": {
+    "theme": "paper",
+    "box_style": "panel",
+    "treatment": "slide",
+    "caption_style": "focus",
+    "music_mode": "off",
+    "sfx_enabled": false,
+    "entrance_frames": 7,
+    "font_size": 56,
+    "control_at_contact": true,
+    "palette": {
+      "fill_color": "#E8F2FF",
+      "text_color": "#152E59"
+    },
+    "role_treatments": {
+      "hook": "slide",
+      "explain": "fade",
+      "demo": "static",
+      "cta": "fade"
+    }
+  },
+  "locked_fields": [
+    "theme",
+    "box_style",
+    "treatment",
+    "caption_style",
+    "music_mode",
+    "sfx_enabled",
+    "entrance_frames",
+    "font_size",
+    "control_at_contact",
+    "palette",
+    "role_treatments"
+  ],
+  "slots": [
+    "hook",
+    "explain",
+    "demo",
+    "cta"
+  ]
+}

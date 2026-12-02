@@ -79,6 +79,10 @@ def create(ws,b):
             creator=original['creator'];series=original['series']
         else:p=params(b.get('params',{}));creator=text(b['creator']);series=text(b['series'])
         record=dict(id=key,name=text(b['name']),creator=creator,series=series,revision=1,draft=p,history={'1':copy.deepcopy(p)},versions=[],parent=parent,moments=[],created=time.time())
+        if 'quality_contract' in b:
+            from style_quality import validate_contract
+            contract=copy.deepcopy(b['quality_contract'])
+            record['quality']=dict(state='CANDIDATE',contract=contract,contract_sha256=validate_contract(contract))
         root['styles'][key]=record;ws.save();return copy.deepcopy(record)
 
 def update(ws,b):
@@ -96,6 +100,8 @@ def freeze(ws,b):
     with ws.lock:
         s=migrate(ws)['styles'][b['style']]
         if b['revision']!=s['revision']:raise StudioConflict(dict(current_revision=s['revision'],proposed=b,current=s['draft']))
+        if s.get('quality'):
+            raise ValueError('This governed candidate requires a separate exact-pack quality promotion. Saving a preset cannot promote it.')
         reviewer=text(b['reviewer'],120);kind=b.get('reviewer_kind','agent')
         if kind not in ('human','agent','test'):raise ValueError('Declare actual reviewer kind')
         rounds=[r for r in migrate(ws)['rounds'].values() if r['style']==s['id'] and r.get('choices')]

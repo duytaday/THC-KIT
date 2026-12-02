@@ -211,6 +211,8 @@ def build(host, settings, assets):
         "proof": [],
         "punches": [],
     }
+    if settings.get('region_emphasis'):
+        plan['region_emphasis'] = copy.deepcopy(settings['region_emphasis'])
     plan["insert_sound"] = settings.get("insert_sound", "none")
     if settings.get('brand_logo'):
         logo=assets[settings['brand_logo']];scale=min(460/logo['width'],240/logo['height'])
@@ -251,7 +253,7 @@ def build(host, settings, assets):
                 **({'artifact_kind':'reference_excerpt','artifact_type':'illustration','media_is_reusable_proof':False,'data_class':asset['data_class']} if asset.get('data_class') in ('reference_excerpt','stock_illustration') else {}),
                 "anchors": copy.deepcopy(insert.get('anchors',{})),
                 **{k:insert[k] for k in ('layout','pip_corner','pip_width','pip_shape','pip_crop') if k in insert},
-                **({'crop':insert['crop']} if insert.get('crop') else {}),
+                **{k:copy.deepcopy(insert[k]) for k in ('crop','landscape_crop') if insert.get(k)},
             }
         )
     plan["proof"].sort(key=lambda q: q["start"])

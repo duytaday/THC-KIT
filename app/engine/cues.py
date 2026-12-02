@@ -17,7 +17,8 @@ CATALOG={
 def frame(t):return round(Fraction(str(t))*FPS)
 def sample(f):return round(Fraction(f)*RATE/FPS)
 
-def resolve(events,clock):
+def resolve(events,clock,*,canvas=(1080,1920)):
+    width,height = canvas
     result=[];ids=set()
     for original in events:
         e=copy.deepcopy(original)
@@ -35,7 +36,7 @@ def resolve(events,clock):
         e['end_frame']=e['master_frame']+max(1,int(e.get('hold_frames',18)))
         if e.get('roi'):
             x,y,w,h=e['roi']
-            if not all(type(v) is int for v in (x,y,w,h)) or x<0 or y<0 or min(w,h)<8 or x+w>1080 or y+h>1920:raise ValueError('Event '+e['id']+' target must fit the1080×1920output.')
+            if not all(type(v) is int for v in (x,y,w,h)) or x<0 or y<0 or min(w,h)<8 or x+w>width or y+h>height:raise ValueError(f'Event {e["id"]} target must fit the {width}×{height} output.')
             for p in e.get('protected_regions',[]):
                 a,b,c,d=p
                 if max(x,a)<min(x+w,a+c) and max(y,b)<min(y+h,b+d):raise ValueError('Event '+e['id']+' overlaps a protected region; move it or change framing.')

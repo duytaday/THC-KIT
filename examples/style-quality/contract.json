@@ -1,0 +1,31 @@
+{
+  "format": "thc-quality-contract/1",
+  "style_pack_id": "nguoi-cam-tien-dev",
+  "candidate_version": 1,
+  "manifest_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "component_versions": {"source-excerpt": "nct-scene/CLI", "excerpt": "reverse-extract/CLI", "cutaway": "Workspace"},
+  "supported_workflows": [],
+  "supported_scene_roles": [],
+  "supported_aspect_ratios": [],
+  "supported_languages": [],
+  "payload_limits": {"scene_seconds_min": 1, "synthetic_profiles": ["9:16", "16:9"]},
+  "required_runtime_capabilities": ["local FFmpeg", "local FFprobe", "THC reverse extract", "THC nct-scene"],
+  "visual_invariants": ["A region crop retains its original background", "The source card must use the current recording and exact cited text"],
+  "motion_invariants": ["Exercise only named fixture intervals and retain context before and after"],
+  "audio_rules": ["Audio retained from synthetic fixture where specified", "Human listening remains separate"],
+  "editorial_rules": ["Record illustration and proof separately", "Never infer editorial approval from development checks"],
+  "required_evidence": ["source hash", "actual MP4", "time ranges", "exact revision"],
+  "allowed_variations": ["New text and timing on a new recording"],
+  "known_limitations": ["Synthetic control", "No verified visual OCR or perceptual audio score", "Published benefit unmeasured"],
+  "required_eval_suites": ["extraction", "transfer", "trajectory"],
+  "approval_policy": {"separate_component_pack_master": true, "human_required": true, "min_dimension_rating": 3, "master_watch_listen_speed": 1},
+  "capabilities": {
+    "reference_crop": {"status":"PROVISIONAL", "required_checks":["A.source","A.excerpt","A.motion","A.crop"]},
+    "changed_quote": {"status":"PROVISIONAL", "required_checks":["B.transfer","B.editorial"]},
+    "revision_scope": {"status":"PROVISIONAL", "required_checks":["C.revision"]}
+  },
+  "tolerances": {
+    "synthetic_source_pts": {"value":0.034,"unit":"seconds","fixture":"30 fps CFR", "ground_truth":"generator event frames", "owner":"THC development contract","version":"1"},
+    "synthetic_edge_px": {"value":2,"unit":"pixels","fixture":"118x2 synthetic source stripe", "ground_truth":"known draw positions at frames 30, 34, 39 and 69", "owner":"THC development contract","version":"1"}
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "format": "thc-style-development/1",
+  "dataset_version": "style-lifecycle-synthetic/1",
+  "scope": "development",
+  "budget": {"max_wall_seconds": 300, "max_trials": 1, "max_paid_calls": 0},
+  "cases": [
+    {"id":"A", "suite_id":"extraction", "partition":"development", "families":["synthetic-continuous-motion"], "roles":["task_input","development_label","generated_output"], "turns":["analysis","excerpt","region validation"], "negative_control":"false-transparency"},
+    {"id":"B", "suite_id":"transfer", "partition":"development", "families":["synthetic-reference-payload","synthetic-transfer-recording"], "roles":["task_input","allowed_reference_context","development_label","generated_output"], "turns":["equivalent render","changed payload","fresh anchor"], "negative_control":"reuse-old-render"},
+    {"id":"C", "suite_id":"trajectory", "partition":"development", "families":["synthetic-continuous-motion","synthetic-transfer-recording"], "roles":["task_input","development_label","generated_output"], "turns":["freeze a simulated preset","render","replace a cutaway","restart","re-export","check stale review"], "negative_control":"stale-master-review"}
+  ]
+}

@@ -4,11 +4,11 @@ async function postingDialog(id) {
   const {info, selection} = await req('/api/posting/info', {export:id});
   const entry = state.exports.find(e => e.id === id);
   const editable = state.jobs[entry.job].revision === info.revision &&
-    latestFor(entry.job)?.id === id && !locked(state.jobs[entry.job]);
+    latestForProfile(entry.job,outputProfile(entry))?.id === id && !locked(state.jobs[entry.job]);
   const frameMax = Math.max(0, info.duration - .04);
   const options = [0, .3, .65].map(ratio => (frameMax * ratio).toFixed(2));
   dialog('Bộ đăng bài · ' + cutVersion(entry), `
-    <p>Revision ${info.revision} · ${info.width}×${info.height} · MP4 ${info.duration.toFixed(2)} giây · ${esc(info.verdict)}</p>
+    <p>Revision ${info.revision} · ${esc(info.output_profile)} · ${info.width}×${info.height} · MP4 ${info.duration.toFixed(2)} giây · ${esc(info.verdict)}</p>
     <div class="review-grid">
       <section>
         <video controls playsinline src="/exports/${esc(id)}/mp4"></video>
@@ -55,8 +55,26 @@ async function postingDialog(id) {
         <a class="link" download href="${path}/caption.txt?download=1">Caption TXT</a>
         <a class="link" download href="${path}/thumbnail.png?download=1">Thumbnail PNG</a>
       </div>
+      <button type="button" class="soft" id="postingDone">Đã đăng · dọn bản xuất trên D</button>
       ${editable&&selected.cover_sha256?`<details><summary>Xem thiết kế bìa trong video</summary><img alt="Thiết kế bìa" src="${path}/cover.png" width="150"></details><p>Dùng thẻ chữ 0,40 giây ở đầu video. Bản mới cần xem và nghe lại.</p>
       <button type="button" class="soft" id="postingCover">Đổi bìa trong video và xuất bản mới</button>`:''}`;
+    el('postingDone').addEventListener('click', guard(async event => {
+      const button = event.currentTarget;
+      const packageId = selected.id;
+      if (!confirm('Xác nhận đã đăng ' + cutVersion(entry) + ' · ' + info.output_profile +
+          '. THC sẽ xóa vĩnh viễn MP4 và các ZIP đăng bài đã tạo của bản xuất này trên D.')) return;
+      button.disabled = true;
+      try {
+        const result = await req('/api/posting/posted', {export:id, sha256:info.sha256, package:packageId, confirmed:true});
+        el('modal').close();
+        await refresh();
+        const mib = (result.reclaimed_bytes / 1048576).toLocaleString('vi-VN', {maximumFractionDigits:1});
+        notify(result.status === 'REMOVED' ? 'Đã ghi nhận đăng và dọn ' + mib + ' MiB.' :
+          'Đã ghi nhận đăng. Còn file chờ dọn khi mở lại THC.');
+      } finally {
+        button.disabled = false;
+      }
+    }));
     el('postingCover')?.addEventListener('click', guard(async event => {
       event.currentTarget.disabled = true;
       try {

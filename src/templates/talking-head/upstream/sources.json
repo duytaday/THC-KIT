@@ -1,0 +1,22 @@
+{
+  "ai-video-studio": {
+    "url": "https://github.com/nguyentatkiem/ai-video-studio.git",
+    "revision": "168e1d37e81b52db79ed0994f26663c57fd2ed97"
+  },
+  "OpenChatCut": {
+    "url": "https://github.com/0xsline/OpenChatCut.git",
+    "revision": "f96502a18e65a09c19324b10feb671bb505056bd"
+  },
+  "remotion-templates": {
+    "url": "https://github.com/reactvideoeditor/remotion-templates.git",
+    "revision": "6209b724798e48ff395f8df1a6fa2d26082372b5"
+  },
+  "template-audiogram": {
+    "url": "https://github.com/remotion-dev/template-audiogram.git",
+    "revision": "7e94b47bda632567c44c592a1b2ef5992e1d8517"
+  },
+  "template-tiktok": {
+    "url": "https://github.com/remotion-dev/template-tiktok.git",
+    "revision": "e1e0d15bc9bddae2f49b97a7b09e9657dd5ad549"
+  }
+}

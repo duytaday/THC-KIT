@@ -23,7 +23,7 @@ def signature(plan):
 
 def eligible(previous,current,old_file,new_source):
     if previous['source_sha256']!=media.sha(new_source) or signature(previous['plan'])!=signature(current):return 'source_or_picture_plan_changed'
-    if any(current.get(k) for k in ('proof','motion_specs','branding','events','punches')) or current.get('music',{}).get('mode','off')!='off':return 'complex_picture_or_audio'
+    if any(current.get(k) for k in ('proof','motion_specs','branding','brand_clip','events','punches')) or current.get('music',{}).get('mode','off')!='off':return 'complex_picture_or_audio'
     if len(current.get('keep',[]))!=1 or current['keep'][0][0]!=0:return 'nonzero_or_multiple_source_spans'
     for dep in previous.get('dependencies',[]):
         if not Path(dep['path']).is_file() or media.sha(dep['path'])!=dep['sha256']:return 'renderer_or_dependency_changed'
@@ -73,7 +73,7 @@ def reuse(previous_folder,previous_sha,source,plan,out):
         old_tail=[p for p in old_packets if p[0]>=boundary-.0001];new_tail=[p for p in new_packets if p[0]>=boundary-.0001]
         if not same_packets(old_tail,new_tail):raise ValueError('Unchanged video packets or timestamps differ')
         if not same_packets(payloads(old_file,'a:0'),payloads(out/'edit.mp4','a:0')):raise ValueError('Original audio packets or timestamps differ')
-        verified=media.verify_av(out/'edit.mp4',duration,decode=False)
+        verified=media.verify_av(out/'edit.mp4',duration,decode=False,profile=plan.get('output_profile','9:16'))
         if abs(verified['frames']-int(v['nb_frames']))>1:raise ValueError('Splice frame count differs')
         for name in ('captions.srt','captions.ass','filters.txt'):
             if (prefix/name).is_file():shutil.copy2(prefix/name,out/name)

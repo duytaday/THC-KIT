@@ -31,6 +31,35 @@ class FeedbackTests(unittest.TestCase):
         self.assertTrue(revisions.submit(reopened,body)['replayed']);self.assertEqual(reopened.data['jobs']['A']['revision'],1)
         self.assertEqual(reopened.data['jobs']['A']['settings']['events'][0]['sound']['gain_db'],-26)
 
+    def test_review_draft_survives_restart_without_attesting_or_changing_export(self):
+        body = self.body()
+        body.update(note='', action=dict(kind='review_draft', reviewer='Fixture reviewer',
+            gate_notes={'A':'00:01 · Opening visible.', 'E':'00:05 · Needs a listening pass.'}))
+        old_master = copy.deepcopy(self.ws.data['exports'][0])
+        saved = revisions.submit(self.ws, body)
+        self.assertEqual(saved['disposition'], 'RECORDED')
+        self.assertEqual(saved['changed_fields'], [])
+        self.assertEqual(self.ws.data['exports'][0], old_master)
+        self.assertEqual(self.ws.data['jobs']['A']['revision'], 0)
+        self.assertFalse((Path(old_master['folder'])/'review.json').exists())
+        reopened = Workspace(self.ws.root)
+        self.addCleanup(reopened.pool.shutdown)
+        self.assertEqual(reopened.data['feedback'][-1]['action'], body['action'])
+        self.assertTrue(reopened.snapshot()['capabilities']['review_drafts'])
+        self.assertEqual(revisions.submit(reopened, body)['note_id'], saved['note_id'])
+        self.assertEqual(len(reopened.data['feedback']), 1)
+
+    def test_review_draft_requires_timecoded_known_gates_and_rejects_attestation(self):
+        for extra in ({'gate_notes':{'G':'00:02 · Unknown gate.'}},
+                      {'gate_notes':{'A':'Missing timecode.'}},
+                      {'attestation':{'full_watch':True}}):
+            body = self.body()
+            body.update(note='', action={**dict(kind='review_draft', reviewer='Fixture',
+                gate_notes={'A':'00:01 · Opening visible.'}), **extra})
+            with self.assertRaises(ValueError):
+                revisions.submit(self.ws, body)
+        self.assertFalse(self.ws.data.get('feedback'))
+
     def test_changed_payload_conflicts_but_new_id_is_a_new_note(self):
         body=self.body();one=revisions.submit(self.ws,body)
         changed=copy.deepcopy(body);changed['action']['gain_db']=-30
@@ -126,6 +155,13 @@ class AttestationTests(unittest.TestCase):
 
     def test_stale_render_dependency_rejects_approval_before_a_review_is_written(self):
         import qc_bridge
+        (self.folder / 'captions.srt').write_text('synthetic captions', encoding='utf-8')
+        media.write_json(self.folder / 'acceptance-profile.json', {'proof_followups': []})
+        media.write_json(self.folder / 'render-project.json', {})
+        bundle = {name: media.sha(self.folder / name) for name in
+                  ('edit.mp4', 'captions.srt', 'acceptance-profile.json', 'render-project.json')}
+        media.write_json(self.folder / 'qc.json', dict(duration_seconds=8, status='NEEDS_REVIEW',
+                                                     issues=[], bundle=bundle))
         body=self.body();body['attestation']['reviewer_kind']='human'
         with patch('qc_bridge.verify_dependencies',side_effect=ValueError('A render dependency changed')) as verify:
             with self.assertRaisesRegex(ValueError,'dependency changed'):qc_bridge.approve(self.folder,body)

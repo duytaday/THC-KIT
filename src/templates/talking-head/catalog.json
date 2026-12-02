@@ -1,0 +1,192 @@
+[
+  {
+    "group": "hooks",
+    "id": "headline",
+    "title": "Hook mở đầu",
+    "durationInFrames": 90,
+    "defaultProps": {
+      "text": "Vì sao cùng số tiền lại mua được ít hơn?",
+      "accent": "#77e5cf",
+      "position": "top"
+    }
+  },
+  {
+    "group": "hooks",
+    "id": "kinetic",
+    "title": "Tiêu đề nhấn từ",
+    "durationInFrames": 90,
+    "defaultProps": {
+      "text": "Điều quan trọng nhất",
+      "accent": "#77e5cf",
+      "position": "top"
+    }
+  },
+  {
+    "group": "captions",
+    "id": "highlight",
+    "title": "Highlight từng từ",
+    "durationInFrames": 80,
+    "defaultProps": {
+      "text": "Cùng xem ví dụ này",
+      "accent": "#77e5cf",
+      "position": "bottom"
+    }
+  },
+  {
+    "group": "captions",
+    "id": "pop",
+    "title": "Chữ bật theo lời",
+    "durationInFrames": 80,
+    "defaultProps": {
+      "text": "Cùng xem ví dụ này",
+      "accent": "#77e5cf",
+      "position": "bottom"
+    }
+  },
+  {
+    "group": "captions",
+    "id": "karaoke",
+    "title": "Karaoke tích lũy",
+    "durationInFrames": 80,
+    "defaultProps": {
+      "text": "Cùng xem ví dụ này",
+      "accent": "#77e5cf",
+      "position": "bottom"
+    }
+  },
+  {
+    "group": "badges",
+    "id": "speaker",
+    "title": "Thẻ diễn giả",
+    "durationInFrames": 120,
+    "defaultProps": {
+      "text": "Minh Anh",
+      "accent": "#77e5cf",
+      "position": "bottom",
+      "detail": "Chuyên gia phân tích"
+    }
+  },
+  {
+    "group": "badges",
+    "id": "topic",
+    "title": "Thẻ chủ đề",
+    "durationInFrames": 100,
+    "defaultProps": {
+      "text": "Góc kiến thức",
+      "accent": "#77e5cf",
+      "position": "top"
+    }
+  },
+  {
+    "group": "badges",
+    "id": "wave",
+    "title": "Sóng âm mini",
+    "durationInFrames": 120,
+    "defaultProps": {
+      "text": "Giọng người nói",
+      "accent": "#77e5cf",
+      "position": "middle"
+    }
+  },
+  {
+    "group": "layouts",
+    "id": "split",
+    "title": "Chia khung trên dưới",
+    "durationInFrames": 135,
+    "defaultProps": {
+      "text": "Ý chính của đoạn",
+      "accent": "#77e5cf",
+      "position": "top",
+      "assetId": "",
+      "transitionFrames": 9
+    }
+  },
+  {
+    "group": "layouts",
+    "id": "pip",
+    "title": "Khung người nói PiP",
+    "durationInFrames": 135,
+    "defaultProps": {
+      "text": "Nội dung minh họa",
+      "accent": "#77e5cf",
+      "position": "bottom",
+      "assetId": "",
+      "transitionFrames": 9
+    }
+  },
+  {
+    "group": "layouts",
+    "id": "zoom",
+    "title": "Zoom nhấn ý",
+    "durationInFrames": 75,
+    "defaultProps": {
+      "text": "",
+      "accent": "#77e5cf",
+      "position": "middle",
+      "scale": 1.16,
+      "transitionFrames": 9
+    }
+  },
+  {
+    "group": "callouts",
+    "id": "bullet",
+    "title": "Danh sách ý chính",
+    "durationInFrames": 130,
+    "defaultProps": {
+      "text": "Xác định mục tiêu\nSo sánh các lựa chọn",
+      "accent": "#77e5cf",
+      "position": "middle"
+    }
+  },
+  {
+    "group": "callouts",
+    "id": "quote",
+    "title": "Thẻ trích dẫn",
+    "durationInFrames": 135,
+    "defaultProps": {
+      "text": "Mỗi quyết định đều có đánh đổi",
+      "accent": "#77e5cf",
+      "position": "middle"
+    }
+  },
+  {
+    "group": "callouts",
+    "id": "number",
+    "title": "Số liệu nổi bật",
+    "durationInFrames": 135,
+    "defaultProps": {
+      "text": "Tỷ lệ thay đổi",
+      "accent": "#77e5cf",
+      "position": "middle",
+      "value": 5,
+      "unit": "%"
+    }
+  },
+  {
+    "group": "callouts",
+    "id": "focus",
+    "title": "Hộp nhấn từ khóa",
+    "durationInFrames": 115,
+    "defaultProps": {
+      "text": "Sức mua",
+      "accent": "#77e5cf",
+      "position": "middle"
+    }
+  },
+  {
+    "group": "callouts",
+    "id": "bars",
+    "title": "Biểu đồ so sánh",
+    "durationInFrames": 135,
+    "defaultProps": {
+      "text": "So sánh hai mốc",
+      "accent": "#77e5cf",
+      "position": "middle",
+      "labelA": "Ban đầu",
+      "labelB": "Sau đó",
+      "valueA": 100,
+      "valueB": 80,
+      "unit": "điểm"
+    }
+  }
+]

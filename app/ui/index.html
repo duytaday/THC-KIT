@@ -8,16 +8,17 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
-    <header>
+    <header class="thc-header">
       <div class="brand"><img src="/icon.svg" alt="" /><span>Talking Head Cutroom</span><strong class="brand-initials">THC</strong></div>
-      <div class="nav">
-        <button data-tab="workspace" class="active">Files</button>
+      <nav class="nav" aria-label="Workspace">
+        <button data-tab="workspace" class="active" aria-current="page">Project</button>
         <a href="/library.html" class="soft">Library</a>
         <button data-tab="exports">
           Outputs <span id="exportCount">0</span>
         </button>
-      </div>
+      </nav>
       <div class="right">
+        <button id="thcPilot" type="button" class="soft" hidden>Kết nối Codex</button>
         <span class="local"><i></i>Local workspace</span
         ><button
           id="settings"
@@ -42,62 +43,59 @@
       </div>
     </header>
     <main>
+      <details class="workflow-guide" id="huong-dan"><summary>Hướng dẫn dựng video đầu tiên</summary><div class="workflow-content"></div></details>
       <section id="work">
-        <div class="sectionhead">
-          <div>
-            <div class="crumb">Workspace <span>/</span> Talking head</div>
-            <h1>Batch editor</h1>
-            <p>Turn your recordings into captioned, vertical edits.</p>
-          </div>
-          <button class="soft importAction" id="topImport">
-            <b>＋</b> Import recordings
-          </button>
-        </div>
+        <section id="thcProjects" aria-label="Projects"></section>
+        <div id="projectWorkspace" class="hidden">
         <div id="setupBanner" class="notice hidden"></div>
         <div id="speechBanner" class="notice hidden" role="status"></div>
         <div id="importState" role="status" class="notice hidden"></div>
-        <div class="layout">
+        <section class="card">
+          <div class="cardhead">
+            <div>
+              <h2>
+                Source recordings <span class="count" id="clipCount">0</span>
+              </h2>
+              <small id="selectionText">No recordings yet</small>
+            </div>
+            <button id="selectAll" class="textbtn" disabled>
+              Select all
+            </button>
+          </div>
+          <div class="library-tools"><label class="sr-only" for="sourceSearch">Find a source recording</label><input id="sourceSearch" type="search" placeholder="Find source / filename…">
+            <label class="sr-only" for="sourceStatus">Filter videos</label>
+            <select id="sourceStatus"><option value="">All videos</option><option value="outputs">Has a cut</option><option value="no-outputs">No cut yet</option><option value="script">Needs script</option><option value="duplicate">Exact duplicates</option></select>
+            <select id="sourceCollection" hidden aria-label="Project"><option value="">All projects</option></select><select id="sourceVisibility" hidden aria-label="Source visibility"><option value="active">Active sources</option><option value="archived">Archived</option><option value="all">All sources</option></select></div>
+          <div
+            id="emptyDrop"
+            class="drop"
+            tabindex="0"
+            role="button"
+            aria-label="Import recordings"
+          >
+            <div class="filmicon" aria-hidden="true">
+              <div></div>
+              <div><span>▶</span></div>
+            </div>
+            <strong>Drop your talking-head videos</strong
+            ><span
+              >Choose several files at once · MP4, MOV, M4V, MKV, WebM</span
+            >
+          </div>
+          <div id="clips"></div>
+          <div id="scriptResults" role="status" class="hidden"></div>
+        </section>
+        <div class="layout hidden" hidden inert>
           <div class="leftcol">
-            <section class="card">
-              <div class="cardhead">
-                <div>
-                  <h2>
-                    Source recordings <span class="count" id="clipCount">0</span>
-                  </h2>
-                  <small id="selectionText">No recordings yet</small>
-                </div>
-                <button id="selectAll" class="textbtn" disabled>
-                  Select all
-                </button>
-              </div>
-              <div class="library-tools"><label class="sr-only" for="sourceSearch">Find a source recording</label><input id="sourceSearch" type="search" placeholder="Find source / filename…"><label class="sr-only" for="sourceCollection">Project</label><select id="sourceCollection"><option value="">All projects</option></select><label class="sr-only" for="sourceVisibility">Source visibility</label><select id="sourceVisibility"><option value="active">Active sources</option><option value="archived">Archived</option><option value="all">All sources</option></select></div>
-              <div
-                id="emptyDrop"
-                class="drop"
-                tabindex="0"
-                role="button"
-                aria-label="Import recordings"
-              >
-                <div class="filmicon" aria-hidden="true">
-                  <div></div>
-                  <div><span>▶</span></div>
-                </div>
-                <strong>Drop your talking-head videos</strong
-                ><span
-                  >Choose several files at once · MP4, MOV, M4V, MKV, WebM</span
-                ><button class="primary importAction">Import recordings</button>
-              </div>
-              <div id="clips"></div>
-              <div id="scriptResults" role="status" class="hidden"></div>
-              <div class="queueline">
-                <span id="queueHint">Select recordings to render together.</span
-                ><a id="selectedDownload" class="textbtn hidden" download
-                  >Download selected edits</a
-                ><button id="queue" class="primary" disabled>
-                  Render selected
-                </button><button id="makeFirstCut" class="primary" disabled>Make first cut</button>
-              </div>
-            </section>
+            <div class="queueline">
+              <span id="queueHint">Select recordings to render together.</span
+              ><a id="selectedDownload" class="textbtn hidden" download
+                >Download selected edits</a
+              ><label for="outputProfile">Tỷ lệ xuất<select id="outputProfile"><option value="9:16">Dọc · 9:16</option><option value="16:9">Ngang · 16:9</option><option value="both">Cả hai tỷ lệ</option></select></label
+              ><button id="queue" class="primary" disabled>
+                Render selected
+              </button><button id="makeFirstCut" class="primary" disabled>Make first cut</button>
+            </div>
             <section class="card">
               <div class="cardhead">
                 <div>
@@ -173,7 +171,7 @@
                 <details class="generative-panel"><summary>Optional lab · AI illustrations · outside V1</summary><p>Private Kaggle LoRA outputs are experimental illustrations. The core editor uses your real recording and voice. These outputs cannot replace real software proof.</p><button type="button" id="importGenerative" class="soft">Import trained run / previews</button><button type="button" id="generateIllustration" class="soft">Generate illustration on Kaggle</button><div id="generativeRuns"></div><div id="generativeJobs"></div></details>
               </div>
               <div data-body="look" class="hidden">
-                <h3>Branding</h3><label>Logo on presenter shots<select id="brand_logo"><option value="">No logo</option></select></label><div class="scene-controls"><label>From source seconds<input id="brand_from" type="number" min="0" step="any" value="0"></label><label>Through source seconds · 0 = entire take<input id="brand_to" type="number" min="0" step="any" value="0"></label></div><small>Original image, top-left; hidden during cutaways and native scenes so it cannot cover their proof. Review the frame on a phone.</small>
+                <h3>Branding</h3><label>Logo on presenter shots<select id="brand_logo"><option value="">No logo</option></select></label><label>Clip thương hiệu trên cảnh người nói<select id="brand_clip"><option value="">Không dùng clip</option></select></label><div class="scene-controls"><label>From source seconds<input id="brand_from" type="number" min="0" step="any" value="0"></label><label>Through source seconds · 0 = entire take<input id="brand_to" type="number" min="0" step="any" value="0"></label></div><small>Original image, top-left; hidden during cutaways and native scenes so it cannot cover their proof. Review the frame on a phone.</small>
                 <div class="style-samples" aria-label="Built-in caption presets">
                   <button type="button" data-style="clean" class="style-sample"><span class="sample-text">Biến ý tưởng thành video</span><strong>Clean</strong><small>Built-in · phrase captions</small></button>
                   <button type="button" data-style="focus" class="style-sample"><span class="sample-text">Biến <mark>ý tưởng</mark> thành video</span><strong>Focus</strong><small>Built-in · word emphasis</small></button>
@@ -244,6 +242,7 @@
             </form>
           </aside>
         </div>
+        </div>
       </section>
       <section id="out" class="hidden">
         <div class="sectionhead">
@@ -262,8 +261,9 @@
             >Download all latest exports (.zip)</a
           >
         </div>
-        <div class="export-tools"><label for="exportSource">Recording<select id="exportSource"><option value="">All source recordings</option></select></label><label for="exportHistory">Versions<select id="exportHistory"><option value="latest">Latest cut per source</option><option value="all">All versions / history</option></select></label><small id="exportSummary"></small><button type="button" id="benchmarkExports" class="soft">Benchmark full videos</button></div>
+        <div class="export-tools"><label for="exportProject">Project<select id="exportProject"><option value="">All projects</option></select></label><label for="exportSource">Recording<select id="exportSource"><option value="">All source recordings</option></select></label><label for="exportHistory" class="hidden">Versions<select id="exportHistory"><option value="latest">Latest per source and aspect ratio</option><option value="all">All versions / history</option></select></label><label for="exportProfile">Tỷ lệ<select id="exportProfile"><option value="">Tất cả</option><option value="9:16">9:16</option><option value="16:9">16:9</option></select></label><small id="exportSummary"></small><button type="button" id="benchmarkExports" class="soft">Benchmark full videos</button></div>
         <div id="outputs" class="card"></div>
+        <section id="deliveredOutputs" class="card" hidden></section>
       </section>
     </main>
     <dialog id="modal">
@@ -291,6 +291,6 @@
     <input type="file" id="graphicInput" accept=".png,.jpg,.jpeg" multiple hidden>
     <input type="file" id="generativePackageInput" accept=".zip" hidden>
     <input type="file" id="motionPackageInput" accept=".zip" hidden>
-    <script src="/app.js"></script><script src="/outputs-batch.js"></script><script src="/posting-ui.js"></script><script src="/retakes-ui.js"></script>
+    <script src="/app.js"></script><script src="/outputs-batch.js"></script><script src="/posting-ui.js"></script><script src="/retakes-ui.js"></script><script src="/mvp-ui.js"></script>
   </body>
 </html>

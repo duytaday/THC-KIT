@@ -1,0 +1,44 @@
+{
+  "format": "thc-template/1",
+  "name": "Tài chính · Giải thích rõ",
+  "version": 1,
+  "series": "finance-clear-explainer",
+  "defaults": {
+    "theme": "charcoal",
+    "box_style": "lines",
+    "treatment": "static",
+    "caption_style": "clean",
+    "music_mode": "off",
+    "sfx_enabled": false,
+    "entrance_frames": 8,
+    "font_size": 58,
+    "palette": {
+      "fill_color": "#142939",
+      "text_color": "#E7F3F1"
+    },
+    "role_treatments": {
+      "hook": "fade",
+      "explain": "static",
+      "demo": "static",
+      "cta": "fade"
+    }
+  },
+  "locked_fields": [
+    "theme",
+    "box_style",
+    "treatment",
+    "caption_style",
+    "music_mode",
+    "sfx_enabled",
+    "entrance_frames",
+    "font_size",
+    "palette",
+    "role_treatments"
+  ],
+  "slots": [
+    "hook",
+    "explain",
+    "demo",
+    "cta"
+  ]
+}

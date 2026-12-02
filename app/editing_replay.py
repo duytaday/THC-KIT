@@ -56,8 +56,13 @@ class Editor:
         result,code=self.call('/api/conversations/begin',dict(conversation=self.conversation,project=project,request_id='development-'+number,message=message),expect=(200,404))
         self.active_turn=result['id'] if code==200 else None
 
-    def render(self,job):
-        before=len(self.state()['exports']);started=time.monotonic();self.call('/api/queue',dict(ids=[job],request_id='render-'+__import__('uuid').uuid4().hex))
+    def render(self,job,*,profiles=None):
+        before=len(self.state()['exports'])
+        started=time.monotonic()
+        payload=dict(ids=[job],request_id='render-'+__import__('uuid').uuid4().hex)
+        if profiles is not None:
+            payload['profiles'] = profiles
+        self.call('/api/queue',payload)
         deadline=time.monotonic()+600
         while time.monotonic()<deadline:
             state=self.state();j=state['jobs'][job]

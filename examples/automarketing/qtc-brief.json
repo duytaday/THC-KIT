@@ -1,0 +1,254 @@
+{
+  "id": "qtc-time-split",
+  "kind": "TEST_BRIEF",
+  "ad_policy": {
+    "allowed": ["facebook_page:QuanTechCap"],
+    "monthly_vnd": 5000000,
+    "campaign_vnd": 15000000,
+    "daily_vnd": 200000,
+    "max_adjustment_percent": 15,
+    "max_adjustments_per_day": 2,
+    "utc_offset_minutes": 420
+  },
+  "objective": "Mời cộng đồng quant Việt Nam thảo luận cách kiểm tra mô hình với dữ liệu theo thời gian.",
+  "audience": "Người Việt đang bắt đầu backtest, có thể đọc bảng dữ liệu và viết Python cơ bản.",
+  "offer": "Bài tập chia tám phiên liên tiếp và thảo luận cách kiểm thử trong cộng đồng.",
+  "topic": "Chia dữ liệu theo thời gian",
+  "primary_metric": "verified_community_joins",
+  "brand": {
+    "name": "QuanTechCap",
+    "voice": "Tiếng Việt, giải thích bằng ví dụ có thể kiểm lại, gọi rõ dữ liệu minh họa.",
+    "positioning": "Nghiên cứu định lượng, dữ liệu, lập trình và trao đổi phương pháp."
+  },
+  "destinations": [
+    "tiktok:QuantechCap",
+    "facebook_page:QuanTechCap",
+    "youtube:QuanTechCap"
+  ],
+  "targets": {
+    "start": "2026-11-24",
+    "end_exclusive": "2027-02-24",
+    "zone": "Asia/Ho_Chi_Minh",
+    "videos_per_month": 80,
+    "tiktok_allocation": {
+      "QuantechCap": 40,
+      "Dương QuantechCap": 40
+    },
+    "video_seconds": [
+      60,
+      120
+    ],
+    "written_posts_shared_per_month": 20,
+    "written_channels": [
+      "facebook",
+      "zalo"
+    ],
+    "community": {
+      "zalo": {
+        "target": 300,
+        "baseline": null
+      },
+      "facebook": {
+        "target": 1000,
+        "baseline": null
+      }
+    },
+    "target_definition": null,
+    "qualification_rule": null,
+    "ad_planning_vnd_per_month": 5000000,
+    "authorized_spend_vnd": 0
+  },
+  "unknowns": [
+    "Số thành viên Facebook và Zalo đầu kỳ",
+    "Mục tiêu là tổng số hay tăng ròng",
+    "Tiêu chí thành viên chất lượng",
+    "Quyền đăng thật và số liệu nền tảng"
+  ],
+  "assumptions": [
+    "Người xem quan tâm tới cách tự kiểm lại ví dụ theo phiên."
+  ],
+  "sources": [
+    {
+      "id": "timeseries",
+      "kind": "primary",
+      "uri": "https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html",
+      "claim": "Khi đánh giá theo thời gian, dữ liệu luyện đứng trước dữ liệu kiểm. Trong kiểu chia mở rộng, các tập luyện sau chứa tập trước.",
+      "relevance": "Tài liệu gốc mô tả cách TimeSeriesSplit tránh dùng tương lai để huấn luyện rồi đánh giá trên quá khứ.",
+      "verified_on": "2026-11-25"
+    },
+    {
+      "id": "example",
+      "kind": "illustration",
+      "uri": "local:illustration",
+      "claim": "Ví dụ tác giả dựng với tám phiên giả định, ba lượt chia, mỗi lượt kiểm hai phiên.",
+      "relevance": "Đếm trực tiếp được từ hình, không dùng giá, lợi nhuận hoặc dữ liệu giao dịch thật."
+    }
+  ],
+  "angles": [
+    {
+      "id": "timeline",
+      "hook": "Lúc dự đoán, bạn đã biết gì?",
+      "opening": "Một mô hình có thể trông rất giỏi nếu nó được xem trước đáp án.",
+      "format": "Biểu đồ tám phiên, tô từng vùng luyện và kiểm.",
+      "hypothesis": "Một câu hỏi ở giây đầu tạo nhiều lượt trả lời đúng bài tập hơn."
+    },
+    {
+      "id": "debug",
+      "hook": "Tìm lỗi trong cách chia dữ liệu",
+      "opening": "Có một lỗi rất dễ bỏ qua khi kiểm tra mô hình.",
+      "format": "Đố tìm lỗi rồi giải thích cách sửa.",
+      "hypothesis": "Mở bằng lỗi cụ thể giúp người học gửi lại ví dụ trong cộng đồng."
+    },
+    {
+      "id": "exercise",
+      "hook": "Bạn sẽ giữ lại hai phiên nào?",
+      "opening": "Đặt tám phiên lên một hàng. Hai phiên nào bạn muốn cất đi?",
+      "format": "Bài tập tương tác trước khi bật mí đáp án.",
+      "hypothesis": "Cho làm thử trước giúp tăng số bình luận có lời giải."
+    }
+  ],
+  "post_copy": {
+    "tiktok": "Luyện mô hình đến phiên nào thì được xem dữ liệu đến phiên đó. Thử chia 8 phiên rồi gửi cách bạn kiểm hai phiên cuối. #quanttrading #dulieu",
+    "facebook_page": "Một bài tập nhỏ cho người học backtest. Với tám phiên liên tiếp, hãy vẽ ranh giới giữa phần luyện và phần kiểm. Vì sao kết quả đổi khi ta đảo thứ tự thời gian? Chia sẻ cách bạn kiểm hai phiên cuối. #quanttrading",
+    "youtube": "Ba lượt chia dữ liệu trên tám phiên giả định. Thử giải bài tập trước khi xem lượt cuối.",
+    "zalo": "Bài tập hôm nay: chọn phần luyện và phần kiểm trên tám phiên. Bạn giữ lại hai phiên nào?"
+  },
+  "scenes": [
+    {
+      "id": "hook",
+      "seconds": 8,
+      "treatment": "title",
+      "title": "Lúc dự đoán, bạn đã biết gì?",
+      "line": "Một câu hỏi trước khi backtest",
+      "caption": "Hãy đặt mình vào đúng ngày mô hình phải đưa ra dự đoán.",
+      "sources": [
+        "timeseries"
+      ],
+      "visual": {
+        "labels": [
+          "HÔM QUA",
+          "HÔM NAY",
+          "NGÀY MAI"
+        ]
+      }
+    },
+    {
+      "id": "observations",
+      "seconds": 10,
+      "treatment": "diagram",
+      "title": "Xếp tám phiên theo thứ tự",
+      "line": "Mỗi ô là một quan sát minh họa.",
+      "caption": "Đọc từ trái sang phải. Phiên tám xảy ra sau phiên một.",
+      "sources": [
+        "example"
+      ],
+      "visual": {
+        "labels": [
+          "P1",
+          "P2",
+          "P3",
+          "P4",
+          "P5",
+          "P6",
+          "P7",
+          "P8"
+        ]
+      }
+    },
+    {
+      "id": "first",
+      "seconds": 11,
+      "treatment": "timeline",
+      "title": "Lượt 1 · Bắt đầu nhỏ",
+      "line": "Luyện bằng P1–P2. Kiểm ở P3–P4.",
+      "caption": "Đến cuối phiên hai, mô hình chỉ được dùng thông tin đã có lúc đó.",
+      "sources": [
+        "example",
+        "timeseries"
+      ],
+      "visual": {
+        "labels": [
+          "P1",
+          "P2",
+          "P3",
+          "P4",
+          "P5",
+          "P6",
+          "P7",
+          "P8"
+        ],
+        "train": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "expand",
+      "seconds": 11,
+      "treatment": "timeline",
+      "title": "Lượt 2 · Mở rộng tập luyện",
+      "line": "Luyện bằng P1–P4. Kiểm ở P5–P6.",
+      "caption": "Dữ liệu cũ vẫn nằm trong phần luyện. Hai phiên kế tiếp dùng để kiểm.",
+      "sources": [
+        "example",
+        "timeseries"
+      ],
+      "visual": {
+        "labels": [
+          "P1",
+          "P2",
+          "P3",
+          "P4",
+          "P5",
+          "P6",
+          "P7",
+          "P8"
+        ],
+        "train": 4,
+        "test": 2
+      }
+    },
+    {
+      "id": "holdout",
+      "seconds": 11,
+      "treatment": "timeline",
+      "title": "Lượt 3 · Giữ lại hai phiên cuối",
+      "line": "Luyện bằng P1–P6. Kiểm ở P7–P8.",
+      "caption": "Ghi riêng kết quả từng lượt để thấy cách mô hình hoạt động qua thời gian.",
+      "sources": [
+        "example",
+        "timeseries"
+      ],
+      "visual": {
+        "labels": [
+          "P1",
+          "P2",
+          "P3",
+          "P4",
+          "P5",
+          "P6",
+          "P7",
+          "P8"
+        ],
+        "train": 6,
+        "test": 2
+      }
+    },
+    {
+      "id": "challenge",
+      "seconds": 9,
+      "treatment": "cta",
+      "title": "Đến lượt bạn",
+      "line": "Nếu có mười phiên, bạn chia lượt kế tiếp thế nào?",
+      "caption": "Gửi hai mốc luyện và kiểm vào cộng đồng QuanTechCap, kèm lý do bạn chọn.",
+      "sources": [
+        "example"
+      ],
+      "visual": {
+        "labels": [
+          "SUY NGHĨ",
+          "CHIA SẺ"
+        ]
+      }
+    }
+  ]
+}

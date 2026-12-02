@@ -29,6 +29,29 @@ class HeadlessTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             p=Path(t)/'template.json';self.write(p,{'name':'Template','defaults':{'theme':'charcoal'},'version':1});c=headless.style_config({'template':str(p)})
             self.assertEqual(c['params']['theme'],'charcoal');self.assertEqual(c['kind'],'template')
+    def test_domain_plan_names_preset_and_filters_the_creator(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            request = self.setup_plan(root)
+            source = Path(request['inputs']) / 'clip.mp4'
+            source.write_bytes(b'new-recording')
+            (Path(request['scripts']) / 'clip.txt').write_text('A complete draft', encoding='utf8')
+            request.update(preset=None, creator='ali', domain='logistics', topic='  Giao  Nhận  ')
+            recipe = dict(id='a', schema=1, creator='ali', partition='train', status='APPROVED',
+                          domain='logistics', topic='giao nhận', goal='pace', element='broll', profile='9:16',
+                          action='presenter', treatment='keep_speaker_when_cutaway_does_not_help',
+                          rag=True, family='separate-take', source_sha256='a' * 64)
+            workspace = SimpleNamespace(data={'style_examples': {'a': recipe}})
+            with patch('engine.media.stream', return_value={'width':720,'height':1280,'duration':10}):
+                result = headless.plan(request, workspace)
+                isolated = headless.plan({**request, 'creator':'other'}, workspace)
+                still_personal = headless.plan({**request, 'topic':'vận tải'}, workspace)
+            self.assertEqual(result['config']['name'], 'Logistics')
+            self.assertEqual(result['episodes'][0]['editing_scope']['topic'], 'giao nhận')
+            self.assertEqual(result['episodes'][0]['style_examples'], ['a'])
+            self.assertFalse(isolated['episodes'][0]['style_examples'])
+            self.assertFalse(still_personal['episodes'][0]['style_examples'])
+
     def test_best_fit_uses_action_declaration_not_similar_names(self):
         with tempfile.TemporaryDirectory() as t:
             a=Path(t)/'capture.mp4';b=Path(t)/'capture-copy.mp4';a.write_bytes(b'export');b.write_bytes(b'subtitles');common=dict(role='screen_recording',rights={'output':True},anchors={'contact':1})
@@ -42,6 +65,33 @@ class HeadlessTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             p=Path(t)/'x.mp4';p.write_bytes(b'x');rows=[dict(id='a',file=str(p),role='broll',creator='other',rights={'output':True},tags=['coffee'])]
             selected,excluded=headless.shortlist(rows,'broll','coffee','current');self.assertFalse(selected);self.assertIn('creator',str(excluded))
+    def test_library_demo_preserves_source_eligibility_and_only_copies_decisions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            request = self.setup_plan(root)
+            clip = root/'capture.mp4'
+            clip.write_bytes(b'Explicit technical source fixture')
+            component = dict(id='library-capture', asset='capture', role='screen_recording',
+                             demonstrates='export_video', anchors={'contact':1})
+            asset = dict(kind='reference', source_role='broll', path=str(clip),
+                         technical_fixture=True, series_rights=dict(output=True, train=False,
+                             revision=4, evidence='Fixture permission', reviewer='Fixture owner'))
+            ws = SimpleNamespace(data={'assets':{'capture':asset},
+                                      'personal_components':{component['id']:component}})
+            imported, = headless.plan(request,ws)['components']
+            self.assertEqual(imported['rights'], {'output':True, 'train':False})
+            self.assertEqual(imported['permission_evidence'], 'Fixture permission')
+            args = ([imported], 'screen_recording', 'Click Export video', 'local', 'export_video')
+            self.assertIn('Technical fixture', str(headless.shortlist(*args)[1]))
+            self.assertEqual(headless.shortlist(*args, technical_fixture=True)[0], [imported])
+            asset['media_is_reusable_proof'] = False
+            imported, = headless.plan(request,ws)['components']
+            self.assertFalse(imported['media_is_reusable_proof'])
+            self.assertFalse(headless.shortlist([imported], *args[1:], technical_fixture=True)[0])
+            import library_service
+            with self.assertRaisesRegex(ValueError, 'restricted to illustration'):
+                library_service.component(ws, {**component, 'output_permission':True})
+
     def test_scope_does_not_cross_episode(self):
         with tempfile.TemporaryDirectory() as t:
             p=Path(t)/'x.mp4';p.write_bytes(b'x');c=dict(id='a',file=str(p),role='broll',episodes=['01'],rights={'output':True},tags=['coffee'])
@@ -55,9 +105,20 @@ class HeadlessTests(unittest.TestCase):
                 def import_asset(self,path,name,kind,**kw):
                     dest=work/'copied.mp4';path.replace(dest);self.data['assets']['a']={'path':str(dest)};return 'a'
             ws=WS();headless.import_file(ws,source,'host');self.assertEqual(source.read_bytes(),b'original');self.assertEqual((work/'copied.mp4').read_bytes(),b'original')
+    def test_rejected_demo_keeps_pickup_and_drops_selected_proof(self):
+        beat = dict(role='demo', requires_proof=True, subject='export_video',
+                    quote='Click Export video and open the exported file.')
+        decision = dict(why=[], component='capture', asset='asset', component_sha256='hash',
+                        proof={'result':2.0})
+        headless.record_unrendered_beat(decision, beat, ValueError('Invalid framing'))
+        self.assertEqual(decision['fallback'], 'Keep original presenter')
+        self.assertIn('export_video', decision['pickup'])
+        self.assertIn('Invalid framing', decision['why'])
+        self.assertFalse({'component', 'asset', 'component_sha256', 'proof'} & decision.keys())
+
     def test_resume_reads_episode_id_without_creating_duplicate(self):
         ws=SimpleNamespace(data={},root=Path('.'),save=lambda:None);entry=dict(episode_id='01',status='NEEDS_INPUT',history=[]);run=dict(id='run',request={},episodes=[entry],status='INTERRUPTED');ws.data['auto_runs']={'run':run}
-        plan={'config':{},'components':[],'episodes':[{'id':'01','issues':['missing']} ]}
+        plan={'config':{},'output_profiles':['9:16'],'components':[],'episodes':[{'id':'01','issues':['missing']} ]}
         with patch.object(headless,'plan',return_value=plan),patch.object(headless,'import_style',return_value=('s',1)),patch.object(headless,'prepare_episode',return_value={'blockers':['missing']}):r=headless.execute(ws,run)
         self.assertEqual(len(r['episodes']),1);self.assertEqual(r['episodes'][0]['episode_id'],'01')
     def test_framing_preserves_source_rois_and_rejects_outside_context(self):
@@ -76,6 +137,8 @@ class HeadlessTests(unittest.TestCase):
             def __init__(self):
                 from threading import RLock
                 self.lock = RLock()
+                self.auto_run_lock = threading.Lock()
+                self.root = Path('.')
                 self.data={'jobs':{'j2':job},'auto_runs':{'run':{'id':'run','request':{},'episodes':[first,second]}}}
             def save(self):pass
             def update(self,ids,settings,revisions):job['settings'].update(settings);job['revision']+=1

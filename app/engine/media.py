@@ -171,7 +171,30 @@ def preview_audio(source, target):
                 purpose='scene_preview_original_level',gain_db=gain,master_loudness_verified=False)
 
 
-def verify_av(path, expected=None, fps=30, *, decode=True):
+OUTPUT_PROFILES = {'9:16': (1080, 1920), '16:9': (1920, 1080)}
+
+
+def output_size(profile='9:16'):
+    if not isinstance(profile, str) or profile not in OUTPUT_PROFILES:
+        raise ValueError('Choose 9:16 or 16:9.')
+    return OUTPUT_PROFILES[profile]
+
+
+def output_profiles(value=None):
+    if value is None or value == '9:16':
+        return ['9:16']
+    if value == '16:9':
+        return ['16:9']
+    if value == 'both':
+        return list(OUTPUT_PROFILES)
+    if (isinstance(value, list) and value
+            and all(isinstance(p, str) and p in OUTPUT_PROFILES for p in value)
+            and len(value) == len(set(value))):
+        return [p for p in OUTPUT_PROFILES if p in value]
+    raise ValueError('Choose 9:16, 16:9 or both.')
+
+
+def verify_av(path, expected=None, fps=30, *, decode=True, profile='9:16'):
     v, a = stream(path, "video"), stream(path, "audio")
     from fractions import Fraction
 
@@ -182,8 +205,12 @@ def verify_av(path, expected=None, fps=30, *, decode=True):
         v.get("pix_fmt"),
         a.get("codec_name"),
         int(a.get("sample_rate", 0)),
-    ) != ("h264", 1080, 1920, "yuv420p", "aac", 48000) or Fraction(v["avg_frame_rate"]) != fps:
-        raise ValueError("Output format differs from the vertical delivery profile.")
+    ) != ("h264", *output_size(profile), "yuv420p", "aac", 48000) or Fraction(v["avg_frame_rate"]) != fps:
+        raise ValueError('Output format differs from the '+profile+' delivery profile.')
+    if v.get('sample_aspect_ratio', '1:1') != '1:1':
+        raise ValueError('Output pixels must be square.')
+    if v.get('display_aspect_ratio', profile) != profile:
+        raise ValueError('Display aspect ratio differs from the selected profile.')
     tolerance = 1 / fps + 0.025
     if (
         abs(float(v.get("start_time", 0)) - float(a.get("start_time", 0))) > tolerance
@@ -195,6 +222,11 @@ def verify_av(path, expected=None, fps=30, *, decode=True):
     if decode:ff("-xerror", "-i", path, "-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-")
     return {
         "file": path.name,
+        "output_profile": profile,
+        "width": v["width"],
+        "height": v["height"],
+        "sar": v.get("sample_aspect_ratio", "1:1"),
+        "dar": v.get("display_aspect_ratio", profile),
         "frames": int(v["nb_frames"]),
         "video_s": duration(v),
         "audio_s": duration(a),

@@ -23,11 +23,15 @@ class Session:
         if self.ws:self.ws.pool.shutdown()
         if self.file:self.file.close()
 
-def remote(root,action,request):
+def exchange(root,route,payload):
     root=Path(root).resolve();url=(root/'session.url').read_text(encoding='utf8').strip();u=urllib.parse.urlsplit(url)
     if u.scheme!='http' or u.hostname!='127.0.0.1' or u.path not in ('','/'):raise BusyWorkspace('Open workspace has no valid local API URL')
     with urllib.request.urlopen(url+'/api/state',timeout=15) as response:state=json.load(response)
     if Path(state['data_folder']).resolve()!=root:raise BusyWorkspace('Local server belongs to another workspace')
-    data=json.dumps(dict(action=action,request=request),ensure_ascii=False).encode()
-    req=urllib.request.Request(url+'/api/headless',data=data,headers={'Content-Type':'application/json','X-Cutroom-Key':state['key']},method='POST')
+    data=json.dumps(payload,ensure_ascii=False).encode()
+    req=urllib.request.Request(url+route,data=data,headers={'Content-Type':'application/json','X-Cutroom-Key':state['key']},method='POST')
     with urllib.request.urlopen(req,timeout=7200) as response:return json.load(response)
+
+
+def remote(root,action,request):
+    return exchange(root, '/api/headless', dict(action=action, request=request))

@@ -13,6 +13,23 @@ def digest(value):
     return hashlib.sha256(json.dumps(value,sort_keys=True,ensure_ascii=False,allow_nan=False).encode()).hexdigest()
 
 
+def timecoded_note(value):
+    return (isinstance(value, str) and 8 <= len(value.strip()) <= 2000
+            and re.search(r'\b\d{1,2}:[0-5]\d\b', value) is not None)
+
+
+def validate_review_draft(action, note):
+    gates = action.get('gate_notes')
+    reviewer = action.get('reviewer')
+    if (set(action) != {'kind', 'reviewer', 'gate_notes'}
+            or not isinstance(reviewer, str) or len(reviewer) > 120
+            or not isinstance(gates, dict) or set(gates)-set('ABCDEF')
+            or not all(timecoded_note(value) for value in gates.values())):
+        raise ValueError('Save only a reviewer name and timecoded observations for gates A–F.')
+    if not gates and not note:
+        raise ValueError('Enter at least one timecoded observation.')
+
+
 def submit(ws,body):
     request=body.get('request_id')
     if not isinstance(request,str) or not re.fullmatch(r'[\w-]{8,128}',request):
@@ -34,9 +51,15 @@ def submit(ws,body):
         ws.artifacts._check_job(job)
         if job['revision']!=body.get('revision'):raise Conflict('Draft changed; reopen it before submitting new feedback')
         note=body.get('note')
-        if not isinstance(note,str) or not 8<=len(note.strip())<=2000 or not re.search(r'\b\d{1,2}:[0-5]\d\b',note):
+        action=body.get('action',{})
+        if not isinstance(action, dict):
+            raise ValueError('Supply a feedback action.')
+        kind=action.get('kind')
+        if not (kind=='review_draft' and note=='') and not timecoded_note(note):
             raise ValueError('Give a concrete feedback note with its viewed-master timecode')
-        action=body.get('action',{});kind=action.get('kind');before=copy.deepcopy(ws.data)
+        if kind=='review_draft':
+            validate_review_draft(action,note)
+        before=copy.deepcopy(ws.data)
         if getattr(ws,'_save_deferred',False):raise RuntimeError('Nested feedback transaction')
         ws._save_deferred=True
         try:
@@ -53,11 +76,13 @@ def submit(ws,body):
             elif kind=='note':
                 if set(action)!={'kind'}:raise ValueError('A note does not silently change the timeline')
                 changed=[]
+            elif kind=='review_draft':
+                changed=[]
             elif kind=='pickup':
                 if set(action)!={'kind','quote','requirement'} or not all(isinstance(action[k],str) and action[k].strip() for k in ('quote','requirement')):
                     raise ValueError('Specify the missing recorded sentence or result, and the exact pickup required')
                 changed=[]
-            else:raise ValueError('Choose scene, cue_gain, note or pickup feedback')
+            else:raise ValueError('Choose scene, cue_gain, note, review_draft or pickup feedback')
             record=dict(id=uuid.uuid4().hex,request_id=request,project=job['id'],master=entry['id'],sha256=entry['sha256'],
                         note=note.strip(),action=copy.deepcopy(action),changed_fields=changed,
                         before_revision=before['jobs'][job['id']]['revision'],after_revision=job['revision'],created=time.time(),

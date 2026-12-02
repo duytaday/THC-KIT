@@ -20,7 +20,9 @@ def prepare_export(folder,host,settings,plan):
             if left-.00001<=a<b<=right+.017:return [offset+a-left,offset+b-left]
         raise ValueError('A trim crosses a required visual span; reassign that insert before export')
     (folder/'brief.md').write_text('Cutroom recorded-presenter edit. Preserve narration and meaning. Apply the selected caption treatment and framing, show each assigned cutaway with readable results, and preserve any spoken CTA.\n\nSpoken script supplied by creator:\n'+settings['script'],encoding='utf-8')
-    write(folder/'delivery.json',dict(platform='youtube',width=1080,height=1920,min_seconds=max(.01,duration-.05),max_seconds=duration+.05,caption_mode='burned_in_and_sidecar',language='vi',required_beats=['presenter']+[f'cutaway-{i}' for i,_ in enumerate(plan['proof'])]))
+    from engine.media import output_size
+    width,height = output_size(plan.get('output_profile','9:16'))
+    write(folder/'delivery.json',dict(platform='youtube',width=width,height=height,min_seconds=max(.01,duration-.05),max_seconds=duration+.05,caption_mode='burned_in_and_sidecar',language='vi',required_beats=['presenter']+[f'cutaway-{i}' for i,_ in enumerate(plan['proof'])]))
     beats=[dict(id='presenter' if i==0 else 'presenter-'+str(i),source=host['path'],source_start=a,source_end=b,output_start=o,output_end=o+b-a) for i,(a,b,o) in enumerate(clock)]
     for i,q in enumerate(plan['proof']):
         x,y=mapped(q['start'],q['end']);beats.append(dict(id=f'cutaway-{i}',source=q['file'],source_start=q['source_start'],source_end=q['source_start']+q['end']-q['start'],output_start=x,output_end=y))
@@ -32,13 +34,29 @@ def prepare_export(folder,host,settings,plan):
     dependencies={Path(__file__).parent/'engine'/name for name in ('edit.py','media.py','enhance.py','cues.py','layouts.py','planner.py')}
     dependencies.add(Path(__file__).parent/'proof_assignments.py')
     dependencies.add(Path(__file__).parent/'fonts/DejaVuSans-Bold.ttf')
+    if (folder/'finance-plan.json').exists():
+        dependencies.update(Path(__file__).parent/name for name in ('finance_contract.py','finance_moments.py','finance_rules.py'))
     if plan.get('motion_specs'):
         dependencies.update(Path(__file__).parent/name for name in ('motion_specs.py','motion_render.py','motion_hooks.py','source_context.py'))
+    if plan.get('finance_style2'):
+        import finance_style2
+        dependencies.update(Path(__file__).parent/name for name in
+                            ('finance_style2.py','opening_motion.py','opening_motion_component.py'))
+        dependencies.update(finance_style2.preset_files()/name for name in finance_style2.PACK_SHA256)
     dependencies.update(Path(q['file']) for q in plan['proof'])
     dependencies.update(Path(d['file']) for d in plan.get('style_dependencies',[]))
     # Runtime changes invalidate cached frames just like changed source code.
     dependencies.update(Path(p).resolve() for name in ('ffmpeg','ffprobe') if (p:=shutil.which(name)))
     if plan.get('branding'):dependencies.add(Path(plan['branding']['file']))
+    if plan.get('brand_clip'):
+        brand = plan['brand_clip']
+        dependencies.add(Path(brand['file']))
+        a, b = mapped(brand['source_start'], brand['source_end'])
+        timeline = json.loads((folder/'timeline.json').read_text(encoding='utf-8'))
+        timeline['branding_clip'] = dict(source=brand['file'], source_sha256=sha(brand['file']),
+                                         source_range=[brand['media_start'], brand['media_start']+b-a],
+                                         master_range=[a,b], audio='excluded')
+        write(folder/'timeline.json',timeline)
     if plan.get('cover'):
         dependencies.add(Path(plan['cover']['file']))
         timeline = json.loads((folder/'timeline.json').read_text(encoding='utf-8'))
@@ -50,6 +68,8 @@ def prepare_export(folder,host,settings,plan):
     write(folder/'render-project.json',dict(source=host['path'],source_sha256=sha(host['path']),plan=copy.deepcopy(plan),renderer=str(Path(__file__).parent/'engine/edit.py'),renderer_sha256=sha(Path(__file__).parent/'engine/edit.py'),dependencies=[dict(path=str(p),sha256=sha(p)) for p in sorted(dependencies)]))
     profile=prepare(folder,expected_frames=round(duration*30))
     profile['project_hashes']={'render-project.json':sha(folder/'render-project.json')}
+    if (folder/'finance-plan.json').exists():
+        profile['project_hashes']['finance-plan.json']=sha(folder/'finance-plan.json')
     profile['demonstrations']=[dict(id=f'cutaway-{i}',claim='Original/generated/reference explanatory illustration; not real product-action proof. Verify its correspondence to the spoken idea.' if q.get('artifact_kind') in ('process','list','generated_video','reference_excerpt') else q.get('visual_claim') or 'Creator-assigned demonstration must show target, action and readable result.',source_asset=q['file'],source_sha256=sha(q['file']),source_range=[q['source_start'],q['source_start']+q['end']-q['start']],master_range=mapped(q['start'],q['end'])) for i,q in enumerate(plan['proof']) if q.get('artifact_type')!='introduction']
     from proof_assignments import candidates,followups,key
     requirements=copy.deepcopy(plan.get('capture_requirements',[]))
@@ -107,11 +127,26 @@ def verify_dependencies(folder):
 
 def check(folder):return inspect_and_save(folder,SKILL)
 
+def frozen_review_profile(folder):
+    """Fail before review state is written if the accepted technical bundle drifted."""
+    report=json.loads((folder/'qc.json').read_text(encoding='utf-8'))
+    bundle=report.get('bundle',{})
+    for name in ('edit.mp4','captions.srt','acceptance-profile.json','render-project.json'):
+        if bundle.get(name)!=sha(folder/name):
+            raise ValueError('QC bundle changed. Run technical checks on the current export before approval.')
+    profile=json.loads((folder/'acceptance-profile.json').read_text(encoding='utf-8'))
+    from proof_assignments import frozen_followups
+    for item in frozen_followups(profile):
+        if item['status']=='UNASSIGNED' or item.get('id','').startswith(('auto-pickup-','series-pickup-')):
+            raise ValueError('A required demonstration is missing from this export: '+item['subject'])
+    return report,profile
+
 def approve(folder,body):
     import review_attestation
     attestation=review_attestation.validate(folder,body)
+    report,profile=frozen_review_profile(folder)
     verify_dependencies(folder)
-    report=json.loads((folder/'qc.json').read_text(encoding='utf-8'));profile=json.loads((folder/'acceptance-profile.json').read_text(encoding='utf-8'));duration=report['duration_seconds']
+    duration=report['duration_seconds']
     reviewer=str(body.get('reviewer','')).strip()
     if not reviewer:raise ValueError('Enter the name of the person who actually watched and listened.')
     notes=body.get('gate_notes',{})

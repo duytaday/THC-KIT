@@ -3,6 +3,10 @@ name: talking-head-edit
 description: Build and revise real-footage English or Vietnamese talking-head videos in Talking Head Cutroom, propose three evidence-backed hooks, render through the local batch editor and deliver versioned previews with timestamped QC.
 ---
 
+For topic research from RSS or a Horizon run, see `docs/HORIZON.vi.md`. Use `thc horizon` to create a source-linked editorial brief. Treat its items as leads and confirm claims with the original source before scripting or drawing a chart.
+
+For offline word timestamps and SRT using the official OpenAI Whisper engine, use `thc whisper` and `docs/OPENAI-WHISPER.vi.md`. Check uncertain names and numbers against the actual speech.
+
 Work from the project root. Preserve the existing `$talking-head-edit` invocation.
 For recording-only intake and the optional local ASR/script-assisted creator path,
 read `docs/CREATOR-QUICKSTART.vi.md`. For terminal batch/auto-edit requests, first
@@ -35,6 +39,14 @@ test examples after entering training or RAG.
 For a multi-turn editing conversation, read `docs/EDITING-EVALS.vi.md`. Hook
 review uses [0.000, 3.000) on the exported MP4 clock, including titles/silence;
 save the viewer's expectation before revealing the rest, then locate the payoff.
+For a typed scene revision through the pilot MCP or CLI, use
+`thc_scene_preview_v1` or `pilot scene-preview` before asking the creator to
+confirm. Carry the exact returned patch and `preview_sha256` to Apply. Keep
+the same request ID for an exact retry. On a conflict, reopen the current
+export, preview again and get confirmation for the new proposal. Check the new
+cut through `thc_job_status` and the exact-master QC workflow. See
+[the scene sprint guide](../../../docs/THC-SCENE-SPRINT.vi.md).
+
 
 Use the real recorded presenter and voice. “Avatar” means PiP of that recording.
 Do not synthesize a presenter, replace speech, or call generated imagery software

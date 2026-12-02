@@ -2,7 +2,8 @@ import tempfile, zipfile
 import argparse, json, logging, os, re, secrets, shutil, sys, threading, traceback, urllib.parse, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from workspace import Workspace, HERE, ACTIVE, ident
+from workspace import Workspace, HERE, ACTIVE, ident, DuplicateVideo
+from engine import media
 
 UI = HERE / "ui"
 MIME = {
@@ -36,6 +37,7 @@ EXPORT_NAMES = {
 
 class LocalServer(ThreadingHTTPServer):
     daemon_threads = True
+    playhead_planning = threading.Lock()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -126,6 +128,29 @@ class Handler(BaseHTTPRequestHandler):
                 import asset_library
                 _,_,asset_id,kind=p.split('/')
                 return self.file(asset_library.media_path(ws,asset_id,kind))
+            if p == '/reference-library':
+                import reverse_extract
+                root=reverse_extract.root_for(ws.root)
+                return self.send_bytes(200, reverse_extract.gallery(root).encode('utf8'), 'text/html; charset=utf-8')
+            if p == '/reference-library/filter.js':
+                import reverse_extract
+                return self.send_bytes(200, reverse_extract.GALLERY_SCRIPT.encode('utf8'), MIME['.js'])
+            if p.startswith('/reference-library/media/'):
+                import reverse_extract
+                filename=p.removeprefix('/reference-library/media/')
+                return self.file(reverse_extract.served_media(reverse_extract.root_for(ws.root),filename))
+            if p.startswith('/style-preview/'):
+                import library_service
+                return self.file(library_service.preview_file(ws, p.removeprefix('/style-preview/')))
+            if p.startswith("/api/portrait/jobs/"):
+                with ws.lock:
+                    return self.result(ws.data.get("portrait_renders", {})[p.rsplit("/", 1)[1]])
+            if p.startswith("/delivered-media/"):
+                import portrait_delivery
+                matched = re.fullmatch(r"/delivered-media/([a-f0-9]{64})\.mp4", p)
+                if not matched:
+                    raise ValueError("Invalid delivery URL")
+                return self.file(portrait_delivery.media_path(ws.root,matched[1],ws.evaluation_access))
             if p == '/api/library':
                 import library_service
                 return self.result(library_service.snapshot(ws))
@@ -150,8 +175,21 @@ class Handler(BaseHTTPRequestHandler):
                 import creator_editor
                 query=urllib.parse.parse_qs(u.query)
                 return self.result(creator_editor.read(ws,query['id'][0],query['export'][0]))
+            if p.startswith('/comparisons/'):
+                import output_comparisons
+                _, _, identifier, filename = p.split('/')
+                if filename not in ('a.mp4', 'b.mp4'):
+                    raise FileNotFoundError(filename)
+                file = output_comparisons.player_file(ws, identifier, filename[0])
+                label = f'Cutroom-{identifier[:8]}-{filename[0].upper()}.mp4' if u.query == 'download=1' else None
+                return self.file(file, label)
+            if p == "/api/output-revision":
+                from delivery_registry import signature
+                return self.result({"revision": signature(ws.root)})
             if p == "/api/state":
-                return self.result({**ws.snapshot(), "key": self.server.secret})
+                import output_comparisons
+                return self.result({**ws.snapshot(), 'comparisons': output_comparisons.snapshot(ws),
+                                    "key": self.server.secret})
             if p=='/api/evals/gallery/search':
                 return self.result(ws.evaluation_access.search(urllib.parse.parse_qs(u.query).get('q',[''])[0]))
             if p.startswith('/api/evals/gallery/clip/'):
@@ -195,11 +233,16 @@ class Handler(BaseHTTPRequestHandler):
                 # Build one archive at a time, using disk space instead of retaining video bytes in memory.
                 with ws.archive_lock:
                     with ws.lock:
-                        latest = {e["job"]: dict(e) for e in ws.data["exports"]}
-                    requested = urllib.parse.parse_qs(u.query).get("jobs")
+                        latest = {(e['job'],e.get('output_profile','9:16')): dict(e) for e in ws.data['exports']}
+                        latest = {key: entry for key, entry in latest.items() if not entry.get('storage_removed')}
+                    filters = urllib.parse.parse_qs(u.query)
+                    requested = filters.get('jobs')
                     if requested:
                         chosen = set(requested[0].split(","))
-                        latest = {k: v for k, v in latest.items() if k in chosen}
+                        latest = {k: v for k, v in latest.items() if k[0] in chosen}
+                    if filters.get('profile'):
+                        selected = media.output_profiles(filters['profile'][0])
+                        latest = {k: v for k, v in latest.items() if k[1] in selected}
                     if not latest:
                         raise ValueError("Render a recording first.")
                     with tempfile.TemporaryDirectory(dir=ws.root / "work") as work:
@@ -231,6 +274,8 @@ class Handler(BaseHTTPRequestHandler):
             if p.startswith("/exports/"):
                 _, _, eid, kind = p.split("/")
                 entry = ws.export(eid)
+                if entry.get('storage_removed'):
+                    return self.result({"error": "Media for this past export was removed from storage."}, 410)
                 if kind=='hook':
                     import hook_review
                     with ws.archive_lock:f=hook_review.render(entry)
@@ -249,7 +294,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.file(f, label)
             if p == "/":
                 p = "/index.html"
-            if p not in ("/index.html", "/app.js", "/style.css", "/icon.svg", "/dm-sans.woff2", "/series.html", "/series.js", "/series.css", "/series-proof.js", "/library.html", "/library.js", "/stock-library.js", "/outputs-batch.js", "/posting-ui.js", "/retakes-ui.js"):
+            if p == "/feature-help.js":
+                return self.send_bytes(200,(UI / "feature-help.js").read_bytes(),MIME[".js"])
+            if p not in ("/index.html", "/app.js", "/style.css", "/icon.svg", "/dm-sans.woff2", "/series.html", "/series.js", "/series.css", "/series-proof.js", "/library.html", "/library.js", "/stock-library.js", "/talking-head.js", "/talking-head.css", "/outputs-batch.js", "/posting-ui.js", "/retakes-ui.js", "/mvp-ui.js"):
                 return self.result({"error": "Not found"}, 404)
             f = UI / p[1:]
             self.send_bytes(200, f.read_bytes(), MIME[f.suffix])
@@ -320,16 +367,36 @@ class Handler(BaseHTTPRequestHandler):
                                 raise ValueError("Upload was interrupted.")
                             f.write(block)
                             left -= len(block)
-                    return self.result({"id": ws.import_asset(tmp, name, kind,q.get('parent_source',[None])[0],q.get('collection',[''])[0],q.get('role',[None])[0],q.get('owners',[''])[0].split(',') if q.get('owners',[''])[0] else [])}, 201)
+                    collection = q.get('collection', [''])[0]
+                    project_role = q.get('project_role', [None])[0]
+                    if project_role is not None:
+                        asset_id = ws.import_asset(tmp, name, kind, collection=collection,
+                                                   project_role=project_role)
+                    else:
+                        asset_id = ws.import_asset(
+                            tmp, name, kind, q.get('parent_source', [None])[0], collection,
+                            q.get('role', [None])[0], q.get('owners', [''])[0].split(',')
+                            if q.get('owners', [''])[0] else [],
+                        )
+                    return self.result({'id': asset_id, 'name': ws.data['assets'][asset_id]['name']}, 201)
+                except DuplicateVideo as error:
+                    return self.result({'id': error.asset['id'], 'name': error.asset['name'],
+                                        'duplicate': True})
                 finally:
                     tmp.unlink(missing_ok=True)
             if not 0 <= n <= 2 * 1024**2:
                 raise ValueError("Request is too large.")
             b = json.loads(self.rfile.read(n) or "{}")
             self._turn_request=b
+            if p in ("/api/portrait/save", "/api/portrait/render"):
+                import portrait_tracks
+                return self.result((portrait_tracks.save if p.endswith("/save") else portrait_tracks.queue)(ws,b))
             if p == '/api/retakes':
                 import retakes
                 return self.result(retakes.dispatch(ws,b))
+            if p == '/api/posting/posted':
+                import project_storage
+                return self.result(project_storage.mark_posted(ws, b))
             if p in ('/api/posting/info', '/api/posting/save', '/api/posting/cover'):
                 import publish
                 if p.endswith('/info'):
@@ -341,15 +408,23 @@ class Handler(BaseHTTPRequestHandler):
                     result = publish.set_cover(ws,b)
                     job = ws.data['jobs'][result['job']]
                     import creator_editor
-                    creator_editor.mark_export_revision(ws, job)
+                    profiles = [result['output_profile']]
+                    creator_editor.mark_export_revision(ws, job, profiles)
                     ws.save()
-                    return self.result({**result, **ws.queue([job['id']])})
+                    return self.result({**result, **ws.queue([job['id']], profiles=profiles, remember_profiles=False)})
             if p == '/api/stock/use':
                 import asset_library
                 return self.result(asset_library.use(ws,b))
             if p in ('/api/library/import','/api/library/choose'):
                 import library_service
                 return self.result(library_service.save(ws,b) if p.endswith('/import') else library_service.choose(ws,b))
+            if p == '/api/mvp':
+                import mvp_service
+                from entitlements import LicenseError
+                try:
+                    return self.result(mvp_service.dispatch(ws,b['action'],b.get('request',{})))
+                except LicenseError as error:
+                    return self.result(dict(error=str(error),code=error.code),403)
             if p == '/api/headless':
                 import headless
                 action=b['action'];request=b.get('request',{})
@@ -357,8 +432,31 @@ class Handler(BaseHTTPRequestHandler):
                 if action=='resume':return self.result(headless.resume(ws,request['run'],request.get('stop_after')))
                 if action=='revise':return self.result(headless.revise(ws,request))
                 if action=='library':return self.result(__import__('library_service').snapshot(ws))
+                if action == 'style-approve':
+                    import style_annotations
+                    return self.result(style_annotations.approve(ws, request))
+                if action == 'playhead-apply':
+                    import playhead
+                    return self.result(playhead.apply(ws, request))
+                if action=='finance':return self.result(__import__('finance_contract').dispatch(ws,request['finance']))
                 if action=='retakes':return self.result(__import__('retakes').dispatch(ws,request['retake']))
                 raise ValueError('Unsupported headless API action')
+            if p == '/api/annotations/regions':
+                import style_annotations
+                return self.result(style_annotations.regions(ws, b))
+            if p in ('/api/annotations/save', '/api/annotations/approve'):
+                import style_annotations
+                operation = style_annotations.create if p.endswith('/save') else style_annotations.approve
+                return self.result(operation(ws, b))
+            if p == '/api/playhead/plan':
+                import playhead_cli
+                from revisions import Conflict
+                if not self.server.playhead_planning.acquire(blocking=False):
+                    raise Conflict('An AI edit is already being planned. Try again shortly.')
+                try:
+                    return self.result(playhead_cli.web_plan(ws, b))
+                finally:
+                    self.server.playhead_planning.release()
             if p.startswith('/api/series/'):
                 import series_studio,series_library
                 try:return self.result(series_studio.dispatch(ws,p.rsplit('/',1)[-1],b))
@@ -415,7 +513,8 @@ class Handler(BaseHTTPRequestHandler):
                             'passage': creator_editor.revise}
                 return self.result(handlers[p.rsplit('/', 1)[1]](ws, b))
             elif p == '/api/creator/first-cut':
-                return self.result(ws.first_cut(b['ids'],b.get('niche'),b.get('story_format'),b['request_id'],b['revisions']))
+                __import__('entitlements').require(ws.root)
+                return self.result(ws.first_cut(b['ids'],b.get('niche'),b.get('story_format'),b['request_id'],b['revisions'],profiles=b.get('profiles')))
             elif p == '/api/creator/setup':
                 ws.speech_setup.start();return self.result(ws.speech_setup.snapshot())
             elif p == '/api/creator/openings':
@@ -515,12 +614,79 @@ class Handler(BaseHTTPRequestHandler):
                 with ws.lock:
                     asset=__import__('copy').deepcopy(ws.data['assets'][b['id']]);job=__import__('copy').deepcopy(ws.data['jobs'][b['id']]);exports=[e['id'] for e in ws.data['exports'] if e['job']==job['id']]
                 return self.result(dict(id=asset['id'],original_name=asset['name'],local_copy=asset['path'],sha256=__import__('engine.media',fromlist=['sha']).sha(asset['path']),label=job.get('label',asset['name']),collection=job.get('collection',''),archived=job.get('archived',False),exports=exports))
+            elif p == '/api/projects':
+                import project_media
+                tags = project_media.tags(b.get('tags', []))
+                name = b.get('name')
+                if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
+                    raise ValueError('Enter a project name of 1–80 characters.')
+                name = name.strip()
+                with ws.lock:
+                    projects = ws.data.get('projects', [])
+                    existing = {value.casefold() for value in projects}
+                    existing.update(j.get('collection', '').casefold() for j in ws.data['jobs'].values())
+                    if name.casefold() in existing:
+                        raise __import__('revisions').Conflict('This project name already exists.')
+                    ws.data['projects'] = [*projects, name]
+                    ws.data.setdefault('project_tags', {})[name] = tags
+                    ws.save()
+                return self.result({'name': name}, 201)
+            elif p == '/api/projects/update':
+                import project_media
+                tags = project_media.tags(b['tags']) if 'tags' in b else None
+                current = b['project']
+                if not isinstance(current, str) or not current:
+                    raise ValueError('Choose an existing project.')
+                updating_name = 'name' in b
+                name = b.get('name', current)
+                archived = b.get('archived')
+                if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
+                    raise ValueError('Enter a project name of 1–80 characters.')
+                if not updating_name and tags is None and type(archived) is not bool:
+                    raise ValueError('Choose whether to archive or restore the project.')
+                name = name.strip()
+                with ws.lock:
+                    projects = ws.data.get('projects', [])
+                    jobs = list(ws.data['jobs'].values())
+                    existing = set(projects) | {job.get('collection', '') for job in jobs}
+                    if current not in existing:
+                        raise ValueError('Project no longer exists.')
+                    members = [job for job in jobs if job.get('collection') == current]
+                    if ws.auto_run_lock.locked() or any(job['status'] in ACTIVE for job in members):
+                        raise __import__('revisions').Conflict('Wait for this project’s render to finish.')
+                    if any(other != current and other.casefold() == name.casefold() for other in existing):
+                        raise __import__('revisions').Conflict('This project name already exists.')
+                    archive = set(ws.data.get('archived_projects', []))
+                    was_archived = current in archive
+                    archive.discard(current)
+                    is_archived = archived if type(archived) is bool else was_archived
+                    if is_archived:
+                        archive.add(name)
+                    for job in members:
+                        job['collection'] = name
+                    for asset in ws.data['assets'].values():
+                        if asset.get('project_collection') == current:
+                            asset['project_collection'] = name
+                    project_tags = ws.data.setdefault('project_tags', {})
+                    previous_tags = project_tags.pop(current, [])
+                    project_tags[name] = previous_tags if tags is None else tags
+                    ws.data['projects'] = list(dict.fromkeys([p for p in projects if p != current] + [name]))
+                    ws.data['archived_projects'] = sorted(archive)
+                    ws.save()
+                return self.result({'name': name, 'archived': name in archive})
             elif p == '/api/source-organize':
                 with ws.lock:
                     job=ws.data['jobs'][b['id']]
                     if job['status'] in ACTIVE:raise ValueError('Wait for this recording’s render before organizing it.')
                     label=str(b.get('label',job.get('label',''))).strip();collection=str(b.get('collection',job.get('collection',''))).strip()
                     if len(label)>100 or len(collection)>80:raise ValueError('Use a shorter display name or project name.')
+                    if collection != job.get('collection', ''):
+                        settings = job['settings']
+                        attached = [settings.get(key) for key in ('brand_logo', 'brand_clip', 'style_ref')]
+                        attached.extend(shot['asset'] for shot in settings.get('inserts', []))
+                        if any((ws.data['assets'].get(aid) or {}).get('project_collection') not in (None, '', collection)
+                               for aid in attached):
+                            raise ValueError('Remove the linked project media before moving this recording.')
                     job.update(label=label,collection=collection,archived=bool(b.get('archived',job.get('archived',False))))
                     ws.save()
             elif p == '/api/reveal':
@@ -544,7 +710,7 @@ class Handler(BaseHTTPRequestHandler):
             elif p == '/api/preview-cues':
                 return self.result(ws.preview_cues(b['id']))
             elif p == "/api/queue":
-                return self.result(ws.queue(b["ids"],b.get('request_id')))
+                return self.result(ws.queue(b["ids"],b.get('request_id'),profiles=b.get('profiles')))
             elif p == "/api/cancel":
                 ws.queued_cancel(b["ids"])
             elif p == "/api/match":
@@ -558,12 +724,15 @@ class Handler(BaseHTTPRequestHandler):
 
                 ws.tools = configure_tools(ws.root)
             elif p == "/api/quit":
-                if any(j["status"] in ACTIVE for j in ws.data["jobs"].values()) or ws.artifacts.generating:
+                if (ws.auto_run_lock.locked() or ws.artifacts.generating
+                        or any(j["status"] in ACTIVE for j in ws.data["jobs"].values())):
                     raise ValueError("Let the active batch finish before quitting.")
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
             else:
                 return self.result({"error": "Not found"}, 404)
             self.result({"ok": True})
+        except __import__('entitlements').LicenseError as e:
+            self.result({'error':str(e),'code':e.code},403)
         except PermissionError as e:
             self.result({'error':str(e)},403)
         except __import__('revisions').Conflict as e:
@@ -614,7 +783,9 @@ def run():
         if not args.no_browser and (root / "session.url").exists():
             webbrowser.open((root / "session.url").read_text().strip())
         return
-    ws = Workspace(root)
+    ws = Workspace(root, recover_pilot=True)
+    import project_storage
+    project_storage.resume_posted(ws)
     server = LocalServer(("127.0.0.1", args.port), Handler)
     server.ws = ws
     server.secret = secrets.token_urlsafe(30)
@@ -626,6 +797,7 @@ def run():
     if not args.no_browser:
         threading.Timer(0.22, lambda: webbrowser.open(url)).start()
     try:
+        ws.start_recovered_jobs()
         server.serve_forever()
     finally:
         server.server_close()

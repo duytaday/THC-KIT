@@ -21,10 +21,12 @@ class PostingTests(unittest.TestCase):
         self.export = dict(id='master', job='host', revision=2, duration=5,
                            sha256=media.sha(self.video), folder=temp.name)
         self.ws = type('WorkspaceStub', (), {})()
+        self.ws.root = Path(temp.name)
         self.ws.export = lambda key: self.export if key == 'master' else None
         self.ws.lock = self.ws.archive_lock = RLock()
         self.ws.save = lambda: None
-        self.ws.data = {'jobs': {'host': {'id':'host','revision':2,'latest':'master','settings':{}}}}
+        self.ws.data = {'jobs': {'host': {'id':'host','revision':2,'latest':'master','settings':{}}},
+                        'exports': [self.export]}
         self.body = dict(export='master', sha256=self.export['sha256'], caption='Đọc kết quả.', at=1)
 
     def save(self, **overrides):
@@ -70,6 +72,15 @@ class PostingTests(unittest.TestCase):
         self.video.write_bytes(b'tampered master')
         with self.assertRaises(Conflict):
             publish.download(self.ws,'master',record['id'],'posting.zip')
+
+    def test_package_cannot_claim_a_different_output_profile(self):
+        record = self.save()
+        manifest = publish.folder_for(self.video, record['id'])/'manifest.json'
+        info = json.loads(manifest.read_text(encoding='utf8'))
+        info['output_profile'] = '16:9'
+        manifest.write_text(json.dumps(info), encoding='utf8')
+        with self.assertRaisesRegex(Conflict, 'another output profile'):
+            publish.download(self.ws, 'master', record['id'], 'posting.zip')
 
     def test_selection_rejects_changed_design_with_same_master_and_asset_hashes(self):
         record = self.save(caption='Dòng một.\r\nDòng hai.')

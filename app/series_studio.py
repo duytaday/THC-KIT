@@ -49,11 +49,17 @@ def request_payload(style,params,context,feedback=None):
     return dict(prefix=prefix,suffix=tail,prefix_sha256=digest(prefix),request_sha256=digest(prefix+'\n'+tail),
                 provider_cache_read_tokens=None,cache_status='PREFIX_HASH_ONLY_NO_INFERENCE_CALL')
 
+def screen_proof_source(asset):
+    return (asset.get('kind') == 'reference' and asset.get('source_role') != 'style_reference'
+            and asset.get('media_is_reusable_proof') is not False
+            and asset.get('data_class') in (None, 'real_screen'))
+
+
 def _proof(ws,beat,duration):
     proof=beat.get('proof')
     if not proof:return None
     a=ws.data['assets'][proof['asset']];lib.permission(ws,a,'output')
-    if a.get('kind')!='reference' or a.get('source_role')=='style_reference' or a.get('media_is_reusable_proof') is False or a.get('data_class') not in (None,'real_screen'):raise ValueError('Use actual current-episode screen footage, not a reference reconstruction')
+    if not screen_proof_source(a):raise ValueError('Use actual current-episode screen footage, not a reference reconstruction')
     p=copy.deepcopy(proof);offset=motion_specs.finite(p.get('offset',0),0,a['duration'],'proof offset')
     if offset+duration>a['duration']+.001:raise ValueError('Proof recording is too short for the retained scene')
     for name in ('target','contact','result'):
@@ -74,6 +80,8 @@ def build(ws,job,host,beat,params):
     title=motion_specs.clean_text(beat['title']);quote=lib.text(beat['quote'],2000)
     if beat['role']=='cta' and not re.search(r'đăng ký|theo dõi|subscribe|follow|link|liên hệ|mua',quote,re.I):raise ValueError('CTA must be present in the supplied current take/script')
     proof=_proof(ws,beat,end-start) if beat.get('proof') else None
+    if proof and ws.data['assets'][proof['asset']].get('technical_fixture') is True and host.get('technical_fixture') is not True:
+        raise ValueError('A technical fixture cannot demonstrate a real episode.')
     if beat.get('requires_proof') and not proof:title=motion_specs.clean_text('MINH HỌA · '+title)
     plan=dict(type='demo' if beat['role']=='demo' else 'introduction',kind='animation_spec',title=title,source_quote=quote,items=[],
               at=start,duration=end-start,passage_ids=[beat['id']],intro_layout='host',motion_style='balanced',
@@ -274,7 +282,7 @@ def apply_choices(ws,b):
 
 def assemble(ws,key,plan):
     for i,requirement in enumerate(ws.data['jobs'][key].get('auto_requirements',[])):
-        plan.setdefault('capture_requirements',[]).append(dict(id='auto-pickup-'+str(i),subject=requirement.get('quote','Demo'),claim=requirement.get('quote',''),intended_visual=requirement['pickup']))
+        plan.setdefault('capture_requirements',[]).append(dict(id='auto-pickup-'+str(i),subject=requirement.get('subject') or requirement.get('quote','Demo'),claim=requirement.get('quote',''),intended_visual=requirement['pickup']))
     selection=ws.data['jobs'][key].get('series_selection')
     if not selection:return
     job=ws.data['jobs'][key]
@@ -285,7 +293,14 @@ def assemble(ws,key,plan):
         for moment in r['reference']:lib.permission(ws,ws.data['assets'][moment['asset']],'analysis')
         if r['beat'].get('proof'):_proof(ws,r['beat'],r['beat']['end']-r['beat']['start'])
         if any(entry['source_start']<q['end'] and entry['source_end']>q['start'] for q in plan['proof']):raise ValueError('Existing cutaway overlaps series scene; explicitly choose one before assembly')
-        plan.setdefault('motion_specs',[]).append(entry);plan['proof'].extend(copy.deepcopy(p['proof']));plan['events'].extend(copy.deepcopy(p['events']))
+        proof = copy.deepcopy(p['proof'])
+        if r['choices'][-1]['reviewer_kind'] == 'auto' and not r.get('locked'):
+            entry['allow_profile_fallback'] = True
+            for clip in proof:
+                clip['allow_profile_fallback'] = True
+                if r['beat']['proof'].get('contact_point'):
+                    clip['anchors']['contact_point_source'] = r['beat']['proof']['contact_point']
+        plan.setdefault('motion_specs',[]).append(entry);plan['proof'].extend(proof);plan['events'].extend(copy.deepcopy(p['events']))
         if r['pickup']:plan.setdefault('capture_requirements',[]).append(dict(id='series-pickup-'+r['id'],subject=r['beat'].get('subject',r['beat']['title']),claim=r['beat']['quote'],intended_visual=r['pickup']))
     plan['series_selection']=copy.deepcopy(selection)
 

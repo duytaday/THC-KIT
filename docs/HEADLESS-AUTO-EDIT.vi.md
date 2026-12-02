@@ -1,5 +1,40 @@
 # Dựng cả thư mục khi UI đóng
 
+## Tỷ lệ xuất và bộ đăng bài
+
+Từ checkout trên ổ D, nạp runtime bằng `. .\talking-head-qc\tools\use_d_storage.ps1`.
+Thêm `--profile 9:16`, `--profile 16:9` hoặc `--profile both` vào lệnh
+`python app/cli.py auto-edit` bên dưới. Nếu bỏ cờ, mặc định vẫn là 9:16.
+Trong **Hướng dẫn dựng video đầu tiên**, sao chép yêu cầu cho Codex và ghi tỷ lệ muốn xuất trước khi gửi. Outputs có bộ lọc tỷ lệ và
+giữ bản mới nhất cho từng tỷ lệ cùng lịch sử.
+
+Mỗi entry trong JSON có `outputs[profile]` với đường dẫn MP4, SRT, QC,
+ZIP và hash. Các trường `output_path` và `export_id` ở cấp tập trỏ tới
+bản ưu tiên để dùng được với script cũ. Khi hai tỷ lệ cùng revision,
+bản ưu tiên là 9:16. Để giao đúng bản, chọn từ `outputs` và đối
+chiếu profile, revision, export ID và MP4 SHA-256 trong `manifest.json`
+của ZIP. Nếu encoder đã lưu xong một tỷ lệ, resume dùng lại đúng MP4
+đó khi fingerprint và hash khớp. Lưu caption đăng bài hoặc chọn frame
+thumbnail tạo gói mới cho cùng MP4. Thêm bìa bên trong video tạo bản
+xuất mới riêng cho tỷ lệ đã chọn.
+
+Catalog nhận `logo` dạng PNG/JPEG và `brand_clip` dạng video với
+`rights.output: true` và tùy chọn `episodes`. Clip branding xuất hiện
+dưới dạng overlay ngắn trên khoảng còn người nói sau hook, tránh các
+cảnh minh họa và proof đã gắn. Âm thanh clip được loại khỏi mix. Nếu
+thiếu khoảng phù hợp, báo lý do trong `edit-review.json`. Ảnh có vai
+trò `image` được dùng để minh họa riêng.
+
+Bản ngang dựng trực tiếp trên canvas 1920×1080, dùng lại các mốc lời
+và nguồn demo, đồng thời tính lại vùng đọc. Cảnh motion dọc tự động
+có thể bỏ phần trang trí ở bản ngang. Recipe và `profile_layout` ghi
+rõ từng fallback. Cảnh motion dọc đã được biên tập viên chọn hoặc khóa
+cần treatment ngang được kiểm. Với clip màn hình đã có khoảng đệm dọc, đặt `landscape_crop` theo
+`[width,height,x,y]` nguồn trong Cutaways để lấy vùng cần xem. Khi đã
+có mốc kết quả, phụ đề bản ngang tránh ROI từ thời điểm kết quả
+xuất hiện. Từng master có QC độc lập và cần xem nghe riêng trước
+khi giao.
+
 Chạy từ checkout THC-KIT với Python 3.11+, FFmpeg/FFprobe. Không cần LoRA hoặc UI. Codex/Claude chuyển yêu cầu tiếng Việt thành các lệnh dưới đây; `cli.py` nhận tham số có cấu trúc, không phải một chatbot độc lập.
 
 ```powershell
@@ -72,8 +107,8 @@ JSON stdout phục vụ agent, progress JSONL trên stderr và `auto-runs/RUN_ID
 python app/app.py --data './Kênh Ali'
 ```
 
-- **Files**: thêm và gán nguồn, script, demo/B-roll/reference.
-- **Library**: nhập/chọn preset, template JSON, component cá nhân và xem runtime. Component JSON `format=thc-component/1` tham chiếu `asset` đã thêm trong Files; `role`, `name`, `tags`, `output_permission=true`, `permission_evidence` là dữ liệu, không chạy code. Screen demo còn cần action + anchors như catalog.
+- **Dự án** quản lý bản quay, kịch bản và tư liệu theo từng dự án.
+- **Library**: nhập/chọn preset, template JSON, component cá nhân và xem runtime. Component JSON `format=thc-component/1` tham chiếu `asset` đã thêm trong workspace; `role`, `name`, `tags`, `output_permission=true`, `permission_evidence` là dữ liệu, không chạy code. Screen demo còn cần action + anchors như catalog.
 - **Outputs**: master, phiên bản, lý do chọn nguồn, pickup và link A/B/C từng scene sau batch. Công cụ reference/style nâng cao nằm trong Library.
 
 App và CLI dùng cùng OS lock. Khi UI đang mở, CLI gửi thao tác về API loopback của **đúng workspace**; không mở writer thứ hai. Đóng UI không mất lịch sử. Không sửa `workspace.json` thủ công khi một writer đang dùng nó.
@@ -85,9 +120,8 @@ Nghiệm thu ba tập dùng giọng tổng hợp và màn hình test có nhãn, 
 
 ## Sửa một câu từ bản xuất
 
-Trong Outputs, bấm **Sửa một cảnh** để mở recording. Chọn câu trong storyboard,
-mở **Correct caption**, sửa chữ và chọn footage đã gán nếu cần. Một lần Save
-lưu cả hai thay đổi. Dùng **Make updated cut** để xuất qua queue hiện có.
+Trang **Dự án** dùng để quản lý bản quay và tư liệu dự án. Mở **Outputs** để
+xác định đúng bản xuất và mốc cần sửa. Thực hiện sửa theo batch bằng CLI.
 
 CLI dùng `revise --run RUN --episode EPISODE --revision REV --request-id ID --patch FILE`.
 FILE có dạng:
@@ -96,8 +130,9 @@ FILE có dạng:
 {"passage":{"export":"EXPORT_ID","sha256":"MASTER_HASH","beat":"caption-1","cues":[{"index":1,"text":"Bấm nút này."}],"asset":"ASSIGNED_ASSET_ID"}}
 ```
 
-Lấy beat/cue từ bản xuất hiện tại trong editor. Bỏ `asset` để giữ hình, hoặc đặt
+Khi app đang chạy, lấy beat/cue của bản xuất từ
+`GET /api/creator/editor?id=SOURCE_ID&export=EXPORT_ID`. Bỏ `asset` để giữ hình, hoặc đặt
 chuỗi rỗng để về presenter. Bỏ `cues` để chỉ thay hình. Demo có claim đã gắn
-cần chỉnh trong trình chỉnh demo để xác minh lại nguồn và mốc. Sau Save, CLI
+cần chỉnh trong trình chỉnh demo để xác minh lại nguồn và mốc. Sau khi lưu bằng revise, CLI
 `resume` dựng revision đã lưu bằng cùng queue. MP4 mới và QC nằm trong thư mục
 export của workspace, được trả về qua `status`. Bản cũ vẫn có trong history.

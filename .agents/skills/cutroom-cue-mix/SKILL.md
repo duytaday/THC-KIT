@@ -6,6 +6,12 @@ description: Adjust Cutroom motion-linked SFX and music independently, preservin
 Use Style → Sound effects/Music in the existing UI. Click belongs to actual
 contact; confirmation belongs to visible success. Keep them separate even within
 one shot. Expand a cue to change mute, gain, marker or signed frame offset.
+For a generated effect, run `thc.cmd earshot sounds --search "soft click"`, then
+`thc.cmd earshot cue click/soft --seed 17`. Put the returned ID in the intended
+event's `sound.id`. Keep its source anchor and set the cue gain in dB. The shared
+user library is `$CODEX_HOME/tools/earshot/sounds` (override with
+`CUTROOM_EARSHOT_LIBRARY` for both authoring and rendering). To move a project
+to another machine, copy its referenced earshot-*.wav files to that library.
 Record a reason for intentional offsets. A trim moves sound and picture together.
 Music Off and a deliberately silent cue are valid choices; a missing selected
 asset is an actionable failure, never silent substitution.

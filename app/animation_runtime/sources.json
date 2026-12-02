@@ -1,5 +1,5 @@
 {
-  "version": "cutroom-motion-catalog-v1",
+  "version": "cutroom-motion-catalog-v2",
   "providers": [
     {
       "id": "motion",
@@ -66,6 +66,28 @@
       "revision": "6086cdffceb704a632eca143dd16cd461a78cdac",
       "license_sha256": "0b6fb7c6a2d19ed3519474a4ee4165a836af9ee2a2f80e6ef92f14d7cec3d2ea",
       "indexed_assets": 6
+    },
+    {
+      "id": "barty_motion_broll",
+      "repository": "https://github.com/Barty-Bart/motion-graphics",
+      "license": "MIT",
+      "purpose": "Word-timed animated panels from the Barty-Bart motion-broll engine",
+      "integration": "supplied_render_import",
+      "revision": "3d83d987d658601d8a1269eb691622bdcd427335",
+      "license_sha256": "82e7354aaa7e2ba7b136d0a626ca99c43b6721019f444693189bc6cfb0b2445c",
+      "redistribution": "See the MIT engine license and each individual media license",
+      "indexed_assets": 0
+    },
+    {
+      "id": "video_shotcraft",
+      "repository": "https://github.com/Vincentwei1021/video-shotcraft",
+      "license": "Apache-2.0",
+      "purpose": "Shot-card references and externally rendered Remotion illustrations",
+      "integration": "supplied_render_import",
+      "revision": "gallery:bdd94be16d60fa8f",
+      "license_sha256": "b2ce9877a55547ada9b870150664d1468ff777e67cc9888806a73927d31c5771",
+      "redistribution": "See upstream license and confirm rights to any footage incorporated",
+      "indexed_assets": 0
     }
   ],
   "recipes": [
@@ -442,6 +464,64 @@
       ],
       "adaptation": "Cutroom-owned editable treatment using real Motion curves; bind current episode words, anchors and selected reference observations",
       "evidence": "Implementation awaiting current-parameter export review",
+      "default_treatment": false
+    },
+    {
+      "id": "barty_motion_broll.supplied_render",
+      "provider": "barty_motion_broll",
+      "families": [
+        "intro",
+        "comparison",
+        "diagram",
+        "callout"
+      ],
+      "component": null,
+      "easing": null,
+      "aspects": [
+        "9:16",
+        "16:9"
+      ],
+      "min_seconds": 1,
+      "complexity": 2,
+      "requires": [
+        "barty_motion_broll_render"
+      ],
+      "tags": [
+        "intro",
+        "comparison",
+        "diagram",
+        "callout"
+      ],
+      "adaptation": "Import a supplied illustration with original-source provenance and per-episode anchoring",
+      "evidence": "External render import; no native runtime is implied",
+      "default_treatment": false
+    },
+    {
+      "id": "video_shotcraft.supplied_render",
+      "provider": "video_shotcraft",
+      "families": [
+        "intro",
+        "callout",
+        "comparison"
+      ],
+      "component": null,
+      "easing": null,
+      "aspects": [
+        "9:16",
+        "16:9"
+      ],
+      "min_seconds": 1,
+      "complexity": 2,
+      "requires": [
+        "video_shotcraft_render"
+      ],
+      "tags": [
+        "intro",
+        "callout",
+        "comparison"
+      ],
+      "adaptation": "Import a supplied illustration with original-source provenance and per-episode anchoring",
+      "evidence": "External render import; no native runtime is implied",
       "default_treatment": false
     }
   ],

@@ -179,6 +179,7 @@ class EditorTests(unittest.TestCase):
             result=self.ws.queue(['host'],'queue-request-001');again=self.ws.queue(['host'],'queue-request-001')
             self.assertEqual(result,again);submit.assert_called_once()
             with self.assertRaises(Conflict):self.ws.queue([],'queue-request-001')
+            with self.assertRaises(Conflict):self.ws.queue(['host'],'queue-request-001',profiles='both')
 
     def test_failed_queue_save_never_dispatches_or_leaves_job_queued(self):
         before=copy.deepcopy(self.ws.data)

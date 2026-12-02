@@ -24,12 +24,16 @@ def captions(words):
     return '\n'.join(rows)
 
 
-def load_or_transcribe(root,host,language='vi',terminology=()):
+def load_or_transcribe(root,host,language='vi',terminology=(),*,engine=None):
     root=Path(root);source_hash=media.sha(host['path'])
     if not isinstance(terminology,(list,tuple)) or len(terminology)>40 or any(not isinstance(t,str) or not t.strip() or len(t)>80 for t in terminology):raise ValueError('Supply up to40 technical terms from the current episode')
     prompt=', '.join(dict.fromkeys(t.strip() for t in terminology))[:800] or None
     import asr_setup
-    backend=asr_setup.configuration(root);model=backend['model'];worker_hash=media.sha(Path(__file__).parent/'speech_worker.py')
+    backend = asr_setup.configuration(root, engine) if engine else asr_setup.configuration(root)
+    if backend.get("engine") == "openai-whisper":
+        import openai_speech
+        return openai_speech.load(root, host["path"], source_hash, backend, language, prompt)
+    model=backend['model'];worker_hash=media.sha(Path(__file__).parent/'speech_worker.py')
     weights={p.name:media.sha(p) for name in ('config.json','model.bin','tokenizer.json','vocabulary.txt') if (p:=Path(model)/name).is_file()}
     code='import sys,json,importlib.metadata as m;'+('sys.path.insert(0,'+repr(backend['site'])+');' if backend.get('site') else '')+'print(json.dumps({n:m.version(n) for n in ("faster-whisper","ctranslate2","av","numpy")}))'
     runtime=subprocess.run([backend['python'],'-X','utf8','-c',code],capture_output=True,text=True,encoding='utf-8',timeout=30,**media.launch_options())

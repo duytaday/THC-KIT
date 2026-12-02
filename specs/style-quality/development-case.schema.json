@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "THC development trajectories",
+  "type": "object",
+  "required": [
+    "format",
+    "dataset_version",
+    "scope",
+    "budget",
+    "cases"
+  ],
+  "properties": {
+    "format": {
+      "const": "thc-style-development/1"
+    },
+    "dataset_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scope": {
+      "const": "development"
+    },
+    "budget": {
+      "type": "object",
+      "required": [
+        "max_wall_seconds",
+        "max_trials",
+        "max_paid_calls"
+      ],
+      "properties": {
+        "max_wall_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600
+        },
+        "max_trials": {
+          "const": 1
+        },
+        "max_paid_calls": {
+          "const": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "suite_id",
+          "partition",
+          "families",
+          "roles",
+          "turns",
+          "negative_control"
+        ],
+        "properties": {
+          "id": {
+            "enum": [
+              "A",
+              "B",
+              "C"
+            ]
+          },
+          "suite_id": {
+            "enum": [
+              "extraction",
+              "transfer",
+              "trajectory"
+            ]
+          },
+          "partition": {
+            "const": "development"
+          },
+          "families": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true,
+            "minItems": 1
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "task_input",
+                "allowed_reference_context",
+                "development_label",
+                "generated_output"
+              ]
+            },
+            "uniqueItems": true
+          },
+          "turns": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true,
+            "minItems": 1
+          },
+          "negative_control": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

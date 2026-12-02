@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -18,8 +19,16 @@ CASES = ('batch_resume', 'assigned_proof', 'missing_demo', 'thumbnail_revision',
          'cover_revision', 'cached_bundle_integrity', 'posting_revision_binding')
 
 
+def dual_output(config):
+    value = config.get('output_profile', '9:16')
+    if value not in ('9:16', 'both'):
+        raise ValueError('Sprint replay supports output_profile 9:16 or both.')
+    return value == 'both'
+
+
 def inputs(config):
     """Enumerate the actual inputs before a source can be used in either arm."""
+    dual_output(config)
     manifest, catalog, preset = [Path(config[key]).resolve(strict=True)
                                  for key in ('manifest', 'catalog', 'preset')]
     episodes = json.loads(manifest.read_text(encoding='utf-8'))['episodes']
@@ -69,12 +78,18 @@ def verify_bundle(blob, selection):
             return (manifest['export'] == selection['export']
                     and type(manifest['revision']) is int
                     and manifest['revision'] == selection['revision']
+                    and manifest.get('output_profile','9:16') == selection.get('output_profile','9:16')
                     and all(manifest[key] == selection[key] and
                        hashlib.sha256(bundle.read(name)).hexdigest() == selection[key]
                        for name,key in (('edit.mp4','mp4_sha256'), ('caption.txt','caption_sha256'),
                                         ('thumbnail.png','thumbnail_sha256'))))
     except (OSError, ValueError, KeyError, zipfile.BadZipFile):
         return False
+
+
+def pcm_sha(path):
+    return subprocess.check_output(['ffmpeg','-v','error','-i',str(path),'-map','0:a',
+                                    '-c:a','pcm_s16le','-f','hash','-'], timeout=90)
 
 
 def run(config, out, app, snapshot, editor_factory):
@@ -113,18 +128,28 @@ def run(config, out, app, snapshot, editor_factory):
         with urllib.request.urlopen(editor.url + route, timeout=60) as response:
             return response.read()
 
+    dual = dual_output(config)
+    profile_flags = ['--profile','both'] if dual else []
     try:
         first = cli('stop-after-one','auto-edit','--inputs',Path(config['manifest']).parent,
                     '--manifest',config['manifest'],'--components',config['catalog'],
-                    '--preset',config['preset'],'--out',out/'masters','--stop-after',1,'--no-remember')
+                    '--preset',config['preset'],'--out',out/'masters','--stop-after',1,'--no-remember',*profile_flags)
         one = first['episodes'][0]
         rid = first['run_id']
         before_sha = media.sha(export_path(one))
+        previous_outputs = {p:(row['export_id'], media.sha(export_path(row)))
+                            for p,row in one.get('outputs', {}).items()} if dual else {}
         resumed = cli('fresh-process-resume','resume','--run',rid)
         episodes = {e['episode_id']:e for e in resumed['episodes']}
         same = episodes[one['episode_id']]
         events = [json.loads(line) for line in Path(resumed['progress_log']).read_text(encoding='utf-8').splitlines()]
-        check('batch_resume', stopped_after_one=first['status']=='INTERRUPTED' and len(first['episodes'])==1,
+        pair_resume = {}
+        if dual:
+            current = {p:(row['export_id'], media.sha(export_path(row)))
+                       for p,row in same['outputs'].items()}
+            pair_resume = dict(reused_both_profiles=set(previous_outputs)=={'9:16','16:9'}
+                               and current==previous_outputs)
+        check('batch_resume', **pair_resume, stopped_after_one=first['status']=='INTERRUPTED' and len(first['episodes'])==1,
               same_export=same['export_id']==one['export_id'],
               same_bytes=media.sha(export_path(same))==before_sha==same['master_sha256'],
               reused_without_encode=any(e['event']=='REUSED_COMPLETED' and e['episode']==one['episode_id'] for e in events)
@@ -139,17 +164,52 @@ def run(config, out, app, snapshot, editor_factory):
             return any(media.sha(q['file'])==component['source_sha256']
                        and q.get('anchors', {}).get('result') is not None
                        for q in read_plan(e)['proof'])
-        check('assigned_proof', export_source=correct_source(episodes['01'], declared[0]),
+        format_checks = {}
+        missing_checks = {}
+        if dual:
+            expected = {'9:16','16:9'}
+            format_checks['all_requested_profiles'] = all(set(e['outputs'])==expected for e in episodes.values())
+            format_checks['spoken_audio_and_captions_match'] = True
+            format_checks['native_dimensions_and_hashes'] = True
+            format_checks['source_proof_in_each_profile'] = True
+            for name, episode in episodes.items():
+                variants = episode['outputs']
+                for profile, row in variants.items():
+                    result_ = media.verify_av(export_path(row),profile=profile)
+                    format_checks['native_dimensions_and_hashes'] &= (
+                        result_['dar']==profile and result_['sar']=='1:1'
+                        and result_['sha256']==row['master_sha256'])
+                tall, wide = (export_path(variants[p]) for p in ('9:16','16:9'))
+                format_checks['spoken_audio_and_captions_match'] &= (
+                    pcm_sha(tall)==pcm_sha(wide)
+                    and media.sha(tall.with_name('captions.srt'))==media.sha(wide.with_name('captions.srt')))
+                if name in ('01','02'):
+                    format_checks['source_proof_in_each_profile'] &= all(
+                        correct_source(row, declared[int(name)-1]) for row in variants.values())
+            demo_plans = [read_plan(row) for row in episodes['02']['outputs'].values()]
+            missing_plans = [read_plan(row) for row in episodes['03']['outputs'].values()]
+            format_checks['logo_and_illustration_kept'] = all(
+                plan.get('branding') and any(q.get('media_is_reusable_proof') is False for q in plan['proof'])
+                for plan in demo_plans)
+            missing_checks['both_outputs_require_review'] = all(
+                o['qc_status']=='NEEDS_REVIEW' for o in episodes['03']['outputs'].values())
+            missing_checks['branding_never_counts_as_proof'] = all(
+                p.get('brand_clip',{}).get('role')=='branding'
+                and not any(q.get('demonstrates') or q.get('anchors',{}).get('result') is not None
+                            for q in p['proof'])
+                for p in missing_plans)
+        counts = {'01':3,'02':2,'03':2} if dual else dict.fromkeys(episodes, 3)
+        check('assigned_proof', **format_checks, export_source=correct_source(episodes['01'], declared[0]),
               subtitle_source=correct_source(episodes['02'], declared[1]),
               complete_cases_no_pickup=not episodes['01']['pickups'] and not episodes['02']['pickups'],
               rendered_preview_variants=all(
-                  len(e['preview_paths'])==3 and all(set(p['variants'])=={'A','B','C'}
+                  len(e['preview_paths'])==counts[key] and all(set(p['variants'])=={'A','B','C'}
                   and all(Path(v['path']).is_file() and media.sha(v['path'])==v['sha256']
                           for v in p['variants'].values()) for p in e['preview_paths'])
-                  for e in episodes.values()
+                  for key,e in episodes.items()
               ))
         missing = episodes['03']
-        check('missing_demo', kept_draft=missing['draft'] and export_path(missing).is_file(),
+        check('missing_demo', **missing_checks, kept_draft=missing['draft'] and export_path(missing).is_file(),
               named_save_pickup=any('save' in line.lower() for line in missing['pickups']),
               no_screen_proof=not any(q.get('demonstrates') or q.get('anchors', {}).get('result') is not None
                                       for q in read_plan(missing)['proof']),
@@ -166,7 +226,27 @@ def run(config, out, app, snapshot, editor_factory):
         z1 = zip_bytes(entry,x)
         y = editor.call('/api/posting/save',dict(common,at=4.2,crop='close'))[0]
         z2 = zip_bytes(entry,y)
-        check('thumbnail_revision', first_zip_valid=verify_bundle(z1,x), second_zip_valid=verify_bundle(z2,y),
+        pack_checks = {}
+        if dual:
+            paired = {}
+            for profile, row in entry['outputs'].items():
+                info, _ = editor.call('/api/posting/info',dict(export=row['export_id']))
+                selection = info['selection']
+                blob = zip_bytes(row, selection)
+                with zipfile.ZipFile(io.BytesIO(blob)) as bundle:
+                    png = bundle.read('thumbnail.png')
+                paired[profile] = (blob, selection, (
+                    verify_bundle(blob, selection)
+                    and selection['export']==row['export_id']
+                    and selection.get('output_profile')==profile
+                    and selection['revision']==row['revision']
+                    and selection['mp4_sha256']==row['master_sha256']
+                    and struct.unpack('>II',png[16:24])==media.output_size(profile)))
+            tall, wide = paired['9:16'], paired['16:9']
+            pack_checks['both_profiles_have_correct_packs'] = tall[2] and wide[2]
+            pack_checks['sibling_pack_cannot_substitute'] = (not verify_bundle(tall[0],wide[1])
+                                                              and not verify_bundle(wide[0],tall[1]))
+        check('thumbnail_revision', **pack_checks, first_zip_valid=verify_bundle(z1,x), second_zip_valid=verify_bundle(z2,y),
               changed_thumbnail=x['thumbnail_sha256']!=y['thumbnail_sha256'],
               same_mp4=x['mp4_sha256']==y['mp4_sha256']==before_sha,
               same_revision=editor.state()['jobs'][job]['revision']==entry['revision'],
@@ -189,7 +269,7 @@ def run(config, out, app, snapshot, editor_factory):
             'script': '1\n00:00:00,000 --> 00:00:03,000\nXem đoạn minh họa.\n',
             'motion_profile':'baseline',
         }))
-        old, _ = editor.render(host)
+        old, _ = editor.render(host,profiles='16:9') if dual else editor.render(host)
         plain = dict(export_id=old['id'])
         old_file = export_path(plain)
         pick = editor.call('/api/posting/save',dict(common,export=old['id'],sha256=old['sha256'],at=1))[0]
@@ -210,9 +290,6 @@ def run(config, out, app, snapshot, editor_factory):
         new_file = export_path(dict(export_id=new['id']))
         subprocess.run(['ffmpeg','-v','error','-xerror','-i',str(new_file),'-map','0','-f','null','-'],
                        check=True,timeout=90,**media.launch_options())
-        def audio(path):
-            return subprocess.check_output(['ffmpeg','-v','error','-i',str(path),'-map','0:a',
-                                            '-c:a','pcm_s16le','-f','hash','-'],timeout=90)
         def pixels(path):
             return subprocess.check_output(['ffmpeg','-v','error','-i',str(path),'-frames:v','1',
                                             '-f','hash','-'],timeout=90)
@@ -220,9 +297,11 @@ def run(config, out, app, snapshot, editor_factory):
               old_bytes_kept=media.sha(old_file)==old['sha256'],
               new_bytes=new['sha256']==media.sha(new_file)!=old['sha256'],
               image_changed=pixels(old_file)!=pixels(new_file),
-              same_audio=audio(old_file)==audio(new_file),
+              same_audio=pcm_sha(old_file)==pcm_sha(new_file),
               same_subtitles=media.sha(old_file.with_name('captions.srt'))==media.sha(new_file.with_name('captions.srt')),
-              same_duration=new['duration']==old['duration'], review_pending=new['verdict']=='NEEDS_REVIEW')
+              same_duration=new['duration']==old['duration'], review_pending=new['verdict']=='NEEDS_REVIEW',
+              **({'kept_landscape_profile': old.get('output_profile')==new.get('output_profile')
+                  ==queued.get('output_profile')=='16:9'} if dual else {}))
         historical, _ = editor.call('/api/posting/info', dict(export=old['id']))
         old_zip = zip_bytes(plain, pick)
         new_pick, _ = editor.call('/api/posting/save', dict(

@@ -13,6 +13,8 @@ from revisions import Conflict, digest
 
 def master(ws, export_id):
     entry = ws.export(export_id)
+    if entry.get('storage_removed'):
+        raise Conflict('Local media for this export was retired.')
     folder = Path(entry['folder'])
     video = folder / 'edit.mp4'
     if not video.is_file() or media.sha(video) != entry['sha256']:
@@ -31,6 +33,7 @@ def info(ws, export_id):
     ) if text))
     stream = media.stream(video, 'video')
     return dict(export=export_id, revision=entry['revision'], sha256=entry['sha256'],
+                output_profile=entry.get('output_profile','9:16'),
                 duration=media.duration(stream), width=stream['width'], height=stream['height'],
                 body_seconds=entry['duration'], cover=project['plan'].get('cover') is not None,
                 verdict=entry['verdict'], suggestions=suggestions)
@@ -109,11 +112,14 @@ def save(ws, body):
     frame = int(at*fps + 1e-7)
     at = frame/fps
     record = dict(export=export_id, revision=entry['revision'], mp4_sha256=entry['sha256'],
+                  output_profile=entry.get('output_profile','9:16'),
                   source_frame=frame, source_seconds=at, title=title.strip(), layout=layout,
                   crop=crop, width=stream['width'], height=stream['height'])
     package = digest([record, caption, 'posting-v2'])
     target = folder_for(video, package)
     with ws.archive_lock:
+        if ws.export(export_id).get('storage_removed'):
+            raise Conflict('Local media for this export was retired.')
         if not target.is_dir():
             target.parent.mkdir(exist_ok=True)
             with tempfile.TemporaryDirectory(dir=target.parent) as temp:
@@ -129,6 +135,8 @@ def save(ws, body):
                 staging.rename(target)
     # Keep one saved selection per export. Older selections stay addressable.
     with ws.lock:
+        if ws.export(export_id).get('storage_removed'):
+            raise Conflict('Local media for this export was retired.')
         selections = ws.data.setdefault('posting_selections', {})
         previous = selections.get(export_id)
         selections[export_id] = package
@@ -155,6 +163,8 @@ def selection(ws, export_id, package=None):
         raise Conflict('The posting selection belongs to another MP4.')
     if type(record.get('revision')) is not int or record['revision'] != entry['revision']:
         raise Conflict('The posting selection belongs to another revision.')
+    if record.get('output_profile','9:16') != entry.get('output_profile','9:16'):
+        raise Conflict('The posting selection belongs to another output profile.')
     for name, key in (('caption.txt','caption_sha256'), ('thumbnail.png','thumbnail_sha256')):
         if media.sha(folder/name) != record[key]:
             raise Conflict('Posting asset changed on disk. Save a fresh selection.')
@@ -180,6 +190,8 @@ def download(ws, export_id, package, kind):
         raise ValueError('Unknown posting file.')
     target = folder/kind
     with ws.archive_lock:
+        if ws.export(export_id).get('storage_removed'):
+            raise Conflict('Local media for this export was retired.')
         receipt = target.with_suffix('.sha256')
         if (not target.exists() or not receipt.is_file()
                 or media.sha(target) != receipt.read_text(encoding='ascii', errors='replace').strip()):
@@ -209,10 +221,14 @@ def download(ws, export_id, package, kind):
 
 def set_cover(ws, body):
     with ws.lock:
+        __import__('entitlements').require(ws.root)
         entry, video = master(ws, body['export'])
         job = ws.data['jobs'][entry['job']]
+        profile = entry.get('output_profile','9:16')
+        latest = next(e for e in reversed(ws.data['exports'])
+                      if e['job']==job['id'] and e.get('output_profile','9:16')==profile)
         if (type(body.get('revision')) is not int or body['revision'] != job['revision']
-                or entry['revision'] != job['revision'] or job.get('latest') != entry['id']
+                or entry['revision'] != job['revision'] or latest['id'] != entry['id']
                 or body.get('sha256') != entry['sha256']):
             raise Conflict('Open the latest export at the current project revision before changing its cover.')
         if job.get('archived'):
@@ -221,20 +237,30 @@ def set_cover(ws, body):
             raise ValueError('Choose a saved thumbnail.')
         record = selection(ws, entry['id'], body['package'])
         cover = {key: record[key] for key in ('export','id')}
-        if job['settings'].get('posting_cover') == cover:
+        covers = dict(job['settings'].get('posting_covers', {}))
+        if job['settings'].get('posting_cover'):
+            covers.setdefault('9:16', job['settings']['posting_cover'])
+        if covers.get(profile) == cover:
             raise ValueError('This cover is already in the export.')
         project = json.loads(video.with_name('project.json').read_text(encoding='utf-8'))
-        apply(ws, {'posting_cover':cover}, project['plan'])
-        ws.update([job['id']], {'posting_cover':cover}, {job['id']:job['revision']})
-        return dict(job=job['id'], revision=job['revision'])
+        covers[profile] = cover
+        apply(ws, {'posting_covers':covers}, project['plan'])
+        ws.update([job['id']], {'posting_cover':None, 'posting_covers':covers}, {job['id']:job['revision']})
+        return dict(job=job['id'], revision=job['revision'], output_profile=profile)
 
 
 def apply(ws, settings, plan):
-    cover = settings.get('posting_cover')
+    profile = plan.get('output_profile','9:16')
+    cover = settings.get('posting_covers', {}).get(profile)
+    if not cover and profile == '9:16':
+        cover = settings.get('posting_cover')
     if not cover:
         return
     record = selection(ws, cover['export'], cover['id'])
-    video = Path(ws.export(cover['export'])['folder']) / 'edit.mp4'
+    entry = ws.export(cover['export'])
+    if entry.get('output_profile','9:16') != profile:
+        raise Conflict('Choose a cover from the same output profile.')
+    video = Path(entry['folder']) / 'edit.mp4'
     first = (plan.get('keep') or [[0, .4]])[0][0]
     # Keep the first 12 frames as a cover only when this interval is free
     # of evidence, motion and synchronized picture cues.

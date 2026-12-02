@@ -26,7 +26,9 @@ class MotionCatalogTests(unittest.TestCase):
 
     def test_source_entries_do_not_mean_upstream_generation_is_live(self):
         d=motion_catalog.inventory()
-        self.assertEqual(len(d['providers']),6)
+        self.assertEqual({row["id"] for row in d["providers"]},
+                         {"motion", "libopenshot", "openmontage", "pixelle", "hypit", "toonflow",
+                          "barty_motion_broll", "video_shotcraft"})
         for p in d['providers']:
             if p['id'] not in ('motion','libopenshot'):self.assertFalse(p['runtime']['available'])
 

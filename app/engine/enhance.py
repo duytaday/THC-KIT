@@ -11,7 +11,7 @@ def events_for(plan,clock):
         for i,q in enumerate(plan.get('proof',[])):
             if q.get('artifact_id'):continue
             events.append(dict(id=f'legacy-insert-{i}',kind='chapter',visual_disabled=True,anchor=dict(source_pts=q['start'],type='legacy_cutaway_start'),hold_frames=1,origin='legacy_insert_sound_v1',confidence=1,sound=dict(id=fx,gain_db=20*math.log10(.22),muted=False,offset_frames=0)))
-    result=resolve(events,clock)
+    result=resolve(events,clock,canvas=media.output_size(plan.get('output_profile','9:16')))
     if any(e['status']!='resolved' for e in result):raise ValueError('A trim deleted an event anchor. Reassign or explicitly remove that cue.')
     return result
 
@@ -38,7 +38,7 @@ def visuals(graph,picture,plan,events,out,total,args):
             if not text:continue
             if len(text)>100 or text.count('\n')>1:raise ValueError('Cue '+e['id']+' label is too long; shorten it to two readable lines.')
             text=text.replace('\\','\\\\').replace('{','\\{').replace('}','\\}').replace('\n',r'\N')
-            x,y=(roi[:2] if roi else [540,380]);fade=0 if plan.get('motion_profile')=='calm' else 120
+            x,y=(roi[:2] if roi else ([960,380] if plan.get('output_profile')=='16:9' else [540,380]));fade=0 if plan.get('motion_profile')=='calm' else 120
             if plan.get('motion_profile')=='reference_badges':
                 # Original branded badge; sampled references suggest hierarchy, not measured easing.
                 motion=max(0,min(1,float(strength)));dx=round(32*motion);settle=round(280*motion);fade=round(90*motion)
@@ -65,10 +65,15 @@ def visuals(graph,picture,plan,events,out,total,args):
 def catalog():return json.loads((ROOT/'sounds/catalog.json').read_text(encoding='utf-8'))
 
 def sound_asset(sound):
-    name=sound.get('id');info=catalog().get(name)
-    if not info:raise ValueError('Unknown sound '+str(name))
-    path=ROOT/'sounds'/(name+'.wav')
-    if not path.exists():raise ValueError('Missing sound asset: '+str(path))
+    name = sound.get('id')
+    if isinstance(name, str) and name.startswith('earshot-'):
+        from .earshot_bridge import resolve_asset
+        path, info = resolve_asset(name)
+    else:
+        info = catalog().get(name)
+        if not info:raise ValueError('Unknown sound '+str(name))
+        path = ROOT/'sounds'/(name+'.wav')
+        if not path.exists():raise ValueError('Missing sound asset: '+str(path))
     marker=sound.get('marker_sample',info['marker_sample']);trim_in=int(sound.get('trim_in_samples',0));trim_out=int(sound.get('trim_out_samples',info['samples']))
     if type(marker) is not int or not 0<=trim_in<=marker<trim_out<=info['samples']:raise ValueError('Sound marker must be inside its retained audio samples.')
     return path,marker,trim_in,trim_out

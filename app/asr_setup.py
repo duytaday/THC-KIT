@@ -12,7 +12,13 @@ def python_executable():
     return str(p.with_name('python.exe')) if p.name.casefold()=='pythonw.exe' else str(p)
 
 
-def configuration(root):
+def configuration(root, engine=None):
+    selected = engine or os.environ.get("CUTROOM_ASR_ENGINE") or "faster-whisper"
+    if selected == "openai-whisper":
+        import openai_speech
+        return openai_speech.configuration()
+    if selected != "faster-whisper":
+        raise ValueError("CUTROOM_ASR_ENGINE must be openai-whisper or faster-whisper")
     file=Path(root)/'asr/config.json'
     local=json.loads(file.read_text(encoding='utf-8')) if file.exists() else {}
     if local.get('prefer_local'):return local
@@ -25,14 +31,34 @@ class Setup:
         self.root=Path(root);self.lock=threading.Lock();self.running=False
         c=configuration(root);self.info=dict(status='NEEDS_SETUP',stage='Add a TXT/SRT, or set up local captions once.',
              destination=str(self.root/'asr'),download='Multilingual small model ~486MB, plus Python dependencies',media_uploaded=False)
+        self.official = c.get("engine") == "openai-whisper"
+        if self.official:
+            self.check_official(c)
+            return
         try:
             command='import sys;'+('sys.path.insert(0,'+repr(c['site'])+');' if c.get('site') else '')+'import faster_whisper'
             p=subprocess.run([c['python'],'-X','utf8','-c',command],capture_output=True,timeout=20,**media.launch_options())
             if p.returncode==0 and Path(c['model']).is_dir():self.info.update(status='READY',stage='Local captions ready; model cached offline.')
         except (OSError,subprocess.SubprocessError):pass
+    def check_official(self, config):
+        import openai_speech
+        info = dict(engine="openai-whisper", destination=config["model"], download="",
+                    status="NEEDS_SETUP", stage="Configure offline OpenAI Whisper. See docs/OPENAI-WHISPER.vi.md.")
+        try:
+            if Path(config["model"]).is_file():
+                openai_speech.versions(config)
+                info.update(status="READY", stage="OpenAI Whisper runtime and local checkpoint available.")
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            info["stage"] = str(error)
+        with self.lock:
+            self.info.update(info)
+
     def snapshot(self):
         with self.lock:return dict(self.info)
     def start(self):
+        if self.official:
+            self.check_official(configuration(self.root))
+            return
         with self.lock:
             if self.running:return
             self.running=True;self.info.update(status='INSTALLING',stage='Preparing optional local caption tools…')

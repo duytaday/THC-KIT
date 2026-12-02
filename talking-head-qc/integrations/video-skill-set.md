@@ -5,7 +5,7 @@ versioned exports and six-gate QC. These additions supply optional capabilities.
 
 | Source | Integrated role | Actual boundary |
 |---|---|---|
-| `zhuyansen/awesome-claude-video-skills` @ `84d86811a655d7eba91115e669c97fcd4e068d55` | `claude-video-catalog`: local search across469 catalog entries | Discovery metadata, not469 installed/tested engines. Upstream security labels are not kit audit results. List license CC0; each project has its own license. |
+| `zhuyansen/awesome-claude-video-skills` @ `93fc8b8485a845d55b6d36c6c40f74f960642130` | `claude-video-catalog` searches 540 local discovery records. | CC0 covers the list. Upstream skill code, assets and published previews have their own terms. Catalog labels come from upstream. |
 | `heygen-com/hyperframes` @ `v0.9.33` | Installed `hyperframes`, `hyperframes-cli`, `hyperframes-registry`, `media-use`; new HTML renderer bridge | Local Node22+/FFmpeg; separate from the older0.8.52 talking-head-editor bridge. Paid reverse/avatar/style-template workflows are not enabled. |
 | `artemnovitckii/claude-editing-skills` @ `beff6b868a8c1bdfad8661bd8a298497e75568a3` | Eleven skill instructions + pinned shared upstream checkout; six-workflow Windows bridge | Split-screen rendered on real user footage. Other workflows/cutouts/photographic media overrides need their own runtime/visual tests; installation does not certify them. Code MIT, sample-media rights separate. |
 
@@ -15,6 +15,16 @@ Use `configure_video_skills.py` after installing those pinned skill paths. It
 adds the kit's Windows/local-ASR/full-Vietnamese-font/real-voice/QC overrides;
 do not run the upstream Unix setup or Groq transcription for these local jobs.
 Global skills become available on the next chat turn.
+
+For a local cut, import one of the example JSON templates in Library or pass it
+to `thc.cmd auto-edit --template`. **Tài chính · Giải thích rõ** favors steady
+analysis, clean captions and hard cuts. **Khóa học AI · Các bước rõ** uses focused
+captions and short transitions in explanatory graphics, with static treatment
+for real demos. Both use the current recording and script, leave music and
+cues off by default, and use the kit's normal evidence and QC workflow.
+The numbered template idea comes from [Eva Video Style's reference library](https://github.com/RoverEva/eva-video-style/blob/main/references/templates.md).
+The local JSON is THC's own settings and contains no upstream assets or runtime.
+[Template example files](../../examples/headless/).
 
 ```powershell
 . .\talking-head-qc\tools\use_d_storage.ps1

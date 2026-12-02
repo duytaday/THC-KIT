@@ -1,4 +1,5 @@
 "use strict";
+import('/feature-help.js');
 const el = (id) => document.getElementById(id),
   all = (selector) => [...document.querySelectorAll(selector)];
 const esc = (s) =>
@@ -36,7 +37,7 @@ async function sendFeedback(e,note,action){
  if(!pending||pending.payload!==serialized){pending={payload:serialized,request_id:crypto.randomUUID()};sessionStorage.setItem(key,JSON.stringify(pending));}
  const result=await req('/api/feedback',{...payload,request_id:pending.request_id});sessionStorage.removeItem(key);return result;
 }
-const extraSettings=['motion_profile','motion_intensity','music_mode','music_track','music_gain_db','music_asset','planner_mode','brand_logo','brand_from','brand_to'];
+const extraSettings=['motion_profile','motion_intensity','music_mode','music_track','music_gain_db','music_asset','planner_mode','brand_logo','brand_clip','brand_from','brand_to'];
 const locked = (j) => ["Rendering", "Queued"].includes(j.status);
 const notify = (s) => {
   const error=el('dialogError');if(el('modal')?.open&&error){error.textContent=s;error.classList.remove('hidden');}
@@ -88,10 +89,79 @@ function retimeMotionKeys(keys,duration,tilt=null){
 }
 const versionsFor=id=>state.exports.filter(e=>e.job===id);
 const cutVersion=e=>'v'+String(versionsFor(e.job).findIndex(x=>x.id===e.id)+1).padStart(3,'0');
-const latestFor=id=>versionsFor(id).at(-1);
-function visibleSources(){const query=(el('sourceSearch')?.value||'').toLocaleLowerCase('vi'),collection=el('sourceCollection')?.value||'',visibility=el('sourceVisibility')?.value||'active';return Object.values(state.jobs||{}).filter(j=>(!collection||(j.collection||'')===collection)&&(visibility==='all'||Boolean(j.archived)===(visibility==='archived'))&&(!query||[sourceName(j.id),state.assets[j.id].name,j.collection||'',j.id].join(' ').toLocaleLowerCase('vi').includes(query)));}
-async function firstCut(ids,niche,story_format){
- const key='cutroom-first-cut-pending:'+state.data_folder+':'+ids.slice().sort().join(','), intent={ids,niche,story_format};
+const latestFor=id=>versionsFor(id).filter(hasExportMedia).at(-1);
+const outputProfile=e=>e.output_profile||'9:16';
+const hasExportMedia = entry => !entry.storage_removed;
+const latestForProfile=(id, profile)=>versionsFor(id).filter(e=>hasExportMedia(e)&&outputProfile(e)===profile).at(-1);
+const latestOutputs = exports => [...new Map(exports
+  .map(e => [e.job + ':' + outputProfile(e), e])).values()].filter(hasExportMedia);
+function distinctOutputVersions(exports) {
+  const seen = new Set();
+  const result = [];
+  for (let index = exports.length - 1; index >= 0; index--) {
+    const entry = exports[index];
+    if (!hasExportMedia(entry)) continue;
+    const hash = (entry.sha256 || '').toLowerCase();
+    if (/^[0-9a-f]{64}$/.test(hash)) {
+      const key = JSON.stringify([entry.job, outputProfile(entry), hash]);
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    result.push(entry);
+  }
+  return result.reverse();
+}
+function inCollection(job, field) {
+  const picker = el(field);
+  if (picker.selectedOptions[0]?.dataset.unassigned === 'true') return !job.collection;
+  return !picker.value || job.collection === picker.value;
+}
+function selectCollection(picker, project) {
+  const match = [...picker.options].find(option =>
+    project === '' ? option.dataset.unassigned === 'true' : option.value === project);
+  picker.selectedIndex = match?.index ?? 0;
+}
+function unassignedKey(names) {
+  let key = '__unassigned__';
+  while (names.has(key)) key += '-';
+  return key;
+}
+function recordingsWithOutputs() {
+  const native = [...(state.exports || []).filter(hasExportMedia), ...(state.comparisons || [])].map(item => item.job);
+  return new Set([...native,...resolvedDeliveredRows().map(item => item.asset)]);
+}
+function duplicateSources() {
+  const firstByHash = new Map();
+  const matches = new Set();
+  for (const job of Object.values(state.jobs || {})) {
+    const hash = state.assets[job.id]?.source_sha256;
+    if (!/^[0-9a-f]{64}$/.test(hash || '')) continue;
+    const first = firstByHash.get(hash);
+    if (first) {
+      matches.add(first);
+      matches.add(job.id);
+    } else firstByHash.set(hash, job.id);
+  }
+  return matches;
+}
+function visibleSources(duplicates = duplicateSources()) {
+  const query = (el('sourceSearch')?.value || '').toLocaleLowerCase('vi');
+  const visibility = el('sourceVisibility')?.value || 'active';
+  const filter = el('sourceStatus').value;
+  const withOutputs = recordingsWithOutputs();
+  const matches = {
+    outputs: job => withOutputs.has(job.id),
+    'no-outputs': job => !withOutputs.has(job.id),
+    script: job => !job.settings.script.trim() || Boolean(job.script_issue),
+    duplicate: job => duplicates.has(job.id),
+  };
+  return Object.values(state.jobs || {}).filter(job => inCollection(job, 'sourceCollection') &&
+    (!filter || matches[filter](job)) &&
+    (visibility === 'all' || Boolean(job.archived) === (visibility === 'archived')) &&
+    (!query || [sourceName(job.id), state.assets[job.id].name, job.id].join(' ').toLocaleLowerCase('vi').includes(query)));
+}
+async function firstCut(ids,niche,story_format,profiles){
+ const key='cutroom-first-cut-pending:'+state.data_folder+':'+ids.slice().sort().join(','), intent={ids,niche,story_format,profiles};
  let pending;try{pending=JSON.parse(sessionStorage.getItem(key)||'null');}catch{}
  if(pending&&JSON.stringify(pending.intent)!==JSON.stringify(intent))throw Error('A previous cut request has an uncertain result. Retry with the same options before starting another cut.');
  const body=pending?.body||{...intent,request_id:crypto.randomUUID(),revisions:Object.fromEntries(ids.map(id=>[id,state.jobs[id].revision]))};
@@ -161,11 +231,18 @@ function playsource(id) {
 }
 function review(id) {
   const e = state.exports.find((x) => x.id === id);
+  const profile = outputProfile(e);
+  const draftSupport = state.capabilities?.review_drafts;
+  const draft = draftSupport ? (state.feedback || []).findLast(row =>
+    row.master===e.id && row.sha256===e.sha256 && row.action?.kind==='review_draft') : null;
+  const draftLabel = draftSupport ? 'Save review draft' : 'Save feedback only';
   dialog(
-    sourceName(e.job)+' · '+cutVersion(e)+(latestFor(e.job)?.id===e.id?' · Latest cut':' · Previous cut'),
-    '<div class="review-grid"><section class="review-picture"><video controls aria-label="Rendered export" src="/exports/' +
+    sourceName(e.job)+' · '+cutVersion(e)+' · '+profile+' · revision '+e.revision+
+      (latestForProfile(e.job,profile)?.id===e.id?' · Latest cut':' · Previous cut'),
+    '<div class="review-grid"><section class="review-picture"><div id="pinStage"><video id="masterReviewPlayer" controls playsinline data-profile="'+profile+'" aria-label="Rendered export" src="/exports/' +
       id +
-      '/mp4"></video><div class="dialogactions">' +
+      '/mp4"></video><div id="markOverlay" class="hidden" tabindex="0" role="button" aria-label="Select a region on the frame"></div><span id="pinMarker" class="hidden" aria-hidden="true"></span></div>' +
+      mixAudition(id) + '<div class="dialogactions">' +
       ["mp4", "srt", "qc", "project"]
         .map(
           (k) =>
@@ -183,51 +260,745 @@ function review(id) {
             "</a>",
         )
         .join("") +
-      "</div><small>" +
-      esc(e.timing) +
-      `.</small><details class="audio-audition"><summary>Listen to the mix · matched level</summary><label>Audio-only audition<select id="audioAudition" data-export="${id}"><option value="">Choose a mix…</option><option value="voice">Voice only</option><option value="voice_sfx">Voice + SFX</option><option value="full">Full mix</option></select></label><audio id="auditionPlayer" controls></audio><small>Audio auditions are leveled separately. Watch and approve the original master above.</small><div class="dialogactions">${['voice','sfx','music'].map(k=>`<a class="link" download href="/exports/${id}/${k}_stem?download=1">${k} WAV</a>`).join('')}<a class="link" download href="/exports/${id}/cues?download=1">Cue sheet</a></div></details></section><section class="review-inspection"><fieldset id="checklist"><legend>Final review</legend>` +
-      [
-        ["watched", "I watched the entire export at1× and phone size."],
-        [
-          "content",
-          "The speaker, claims, proof and requested CTA are correct.",
-        ],
-        ["captions", "Captions are accurate, readable and on time."],
-        [
-          "audio",
-          "I listened for clear speech, sync and unobtrusive sound effects.",
-        ],
-      ]
-        .map(
-          ([k, t]) =>
-            '<label><input type="checkbox" data-gate="' +
-            k +
-            '"> ' +
-            t +
-            "</label>",
-        )
-        .join("") +
-      '</fieldset>'+`<p class="source-lineage">Rendered cut ${cutVersion(e)} · original recording: ${esc(state.assets[e.job].name)} · source ${e.job.slice(0,8)}</p><button class="textbtn" data-reveal="export" data-local-id="${e.id}">Show MP4 in Explorer</button>`+technicalSummary(e)+`<button class="soft" data-hook-review="${id}">Review first 3 seconds before body</button>`+reviewEvidence(e)+'<label for="reviewNote">Timecode and correction (required for revisions)</label><input id="reviewNote" maxlength="2000" placeholder="e.g. 00:12 · Cutaway covers the result."><div class="dialogactions review-actions"><button class="soft" data-verdict="REVISE" data-eid="' +
+      '</div></section><section class="review-inspection">' +
+      playheadPanel(e) + '<div id="pinHistory">' + annotationHistory(e) + '</div>' + styleReplay(e) +
+      `<p class="source-lineage">Rendered cut ${cutVersion(e)} · original recording: ${esc(state.assets[e.job].name)} · source ${e.job.slice(0,8)}</p><button class="textbtn" data-reveal="export" data-local-id="${e.id}">Show MP4 in Explorer</button>`+`<button class="soft" data-hook-review="${id}">Review first 3 seconds before body</button>`+reviewEvidence(e,draft)+'<label for="reviewNote">Timecode and correction (required for revisions)</label><input id="reviewNote" maxlength="2000" value="'+esc(draft?.note)+'" placeholder="e.g. 00:12 · Cutaway covers the result."><div class="dialogactions review-actions"><button class="soft" data-verdict="REVISE" data-eid="' +
       id +
       '">Request revision</button><button class="primary" data-verdict="READY" data-eid="' +
       id +
-      '">Approve export</button><button class="soft" data-feedback-note="'+id+'">Save feedback only</button></div></section></div>',
+      '">Approve export</button><button class="soft" data-feedback-note="'+id+'">'+draftLabel+'</button></div></section></div>',
   );
 }
-function technicalSummary(e){
-  const t=e.technical, v=t?.verified, a=t?.output_audio;
-  if(!v)return '<p class="notice">Measured QC unavailable for this older export. Download its QC report.</p>';
-  return `<section class="technical"><h3>Technical checks · this master</h3><dl><div><dt>Picture</dt><dd>1080 × 1920 · 30 fps</dd></div><div><dt>Duration / frames</dt><dd>${Number(v.video_s).toFixed(2)}s · ${v.frames}</dd></div><div><dt>Voice loudness</dt><dd>${esc(a?.integrated_lufs ?? 'Not measured')} LUFS</dd></div><div><dt>True peak</dt><dd>${esc(a?.true_peak_dbtp ?? 'Not measured')} dBTP</dd></div></dl><small>Technical checks do not establish editorial approval. Review this exact export at normal speed. SHA256: <code>${esc(e.sha256)}</code></small>${Object.entries(t.kit_qc?.gates||{}).map(([k,g])=>`<p>${k} · ${esc(g.name)} <strong>${esc(g.status)}</strong></p>`).join('')}${(t.kit_qc?.issues||[]).map(i=>`<button class="textbtn" data-seek="${i.master_range[0]}">${time(i.master_range[0])} · ${esc(i.id)} · ${esc(String(i.actual))}</button>`).join('')}</section>`;
+function openComparison(pair, at = 0) {
+  dialog(sourceName(pair.job) + ' · A/B', `
+    <section id="comparisonPlayer" class="comparison-player" data-arm="a">
+      <div class="comparison-tabs" role="group" aria-label="Compare A/B">
+        ${['a', 'b'].map(arm => `<button class="soft" type="button" data-compare-arm="${arm}"
+          aria-pressed="${arm === 'a'}">${arm.toUpperCase()} · ${esc(pair.arms[arm].label)}</button>`).join('')}
+      </div>
+      <div class="comparison-video" data-profile="${esc(pair.profile)}">
+        ${['a', 'b'].map(arm => `<video controls playsinline preload="metadata"
+          data-arm="${arm}" aria-label="${arm.toUpperCase()} · ${esc(pair.arms[arm].label)}"
+          ${arm === 'b' ? 'hidden' : ''} src="/comparisons/${pair.id}/${arm}.mp4"></video>`).join('')}
+      </div>
+      <p class="comparison-status" role="status"></p>
+      <div class="comparison-links">
+        <a class="link" href="/comparisons/${pair.id}/a.mp4?download=1">Download A</a>
+        <a class="link" href="/comparisons/${pair.id}/b.mp4?download=1">Download B</a>
+      </div>
+    </section>`);
+  if (at > 0 && at < pair.duration) {
+    const player = el('comparisonPlayer').querySelector('video[data-arm="a"]');
+    const seek = () => { if (player.isConnected) player.currentTime = at; };
+    if (player.readyState) seek();
+    else player.addEventListener('loadedmetadata', seek, {once:true});
+  }
 }
-function reviewEvidence(e){
+
+async function switchComparison(arm) {
+  const comparison = el('comparisonPlayer');
+  const current = comparison.querySelector('video[data-arm="' + comparison.dataset.arm + '"]');
+  const next = comparison.querySelector('video[data-arm="' + arm + '"]');
+  if (!next || current === next || comparison.dataset.switching) return;
+  const buttons = [...comparison.querySelectorAll('[data-compare-arm]')];
+  const feedback = comparison.querySelector('.comparison-status');
+  const at = current.currentTime;
+  const playing = !current.paused && !current.ended;
+  comparison.dataset.switching = 'true';
+  buttons.forEach(button => { button.disabled = true; });
+  feedback.textContent = '';
+  current.pause();
+  try {
+    await waitForSelectionFrame(next);
+    if (!comparison.isConnected || !el('modal').open) return;
+    next.currentTime = Math.min(at, Math.max(0, next.duration - .001));
+    next.playbackRate = current.playbackRate;
+    next.volume = current.volume;
+    next.muted = current.muted;
+    await waitForSelectionFrame(next);
+    if (!comparison.isConnected || !el('modal').open) return;
+    current.hidden = true;
+    next.hidden = false;
+    comparison.dataset.arm = arm;
+    buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.compareArm === arm)));
+    if (playing) await next.play().catch(() => {});
+  } catch (error) {
+    feedback.textContent = 'Could not switch versions. Try again.';
+    if (playing && comparison.isConnected && el('modal').open) current.play().catch(() => {});
+  } finally {
+    delete comparison.dataset.switching;
+    buttons.forEach(button => { button.disabled = false; });
+  }
+}
+
+function mixAudition(id) {
+  const modes = [
+    ['voice', 'Voice only', 'Listen to the voice by itself to check clarity.'],
+    ['voice_sfx', 'Voice + FX', 'Listen to the voice with sound effects to check their timing and balance.'],
+    ['full', 'Mix', 'Listen to the voice, sound effects and any music together at a matched level.'],
+  ];
+  return `<div class="audio-audition" data-export="${id}">
+    <div class="mix-options" role="group" aria-label="Audio mix">
+      ${modes.map(([mode, label, help]) => `<div class="mix-option">
+        <button type="button" class="soft" data-audition-mode="${mode}" aria-pressed="false"
+          aria-describedby="mixHelp-${mode}">${label}</button>
+        <span id="mixHelp-${mode}" class="mix-help" role="tooltip">${help}</span>
+      </div>`).join('')}
+    </div>
+    <audio id="auditionPlayer" controls preload="none" aria-label="Audio preview" hidden></audio>
+    <output id="auditionStatus" role="status"></output>
+    <details class="audition-files"><summary>Download audio files</summary><div class="dialogactions">
+      ${['voice','sfx','music'].map(k=>`<a class="link" download href="/exports/${id}/${k}_stem?download=1">${k} WAV</a>`).join('')}
+      <a class="link" download href="/exports/${id}/cues?download=1">Cue sheet</a>
+    </div></details>
+  </div>`;
+}
+
+function selectAudition(button) {
+  const panel = button.closest('.audio-audition');
+  const audio = el('auditionPlayer');
+  const video = el('masterReviewPlayer');
+  const mode = button.dataset.auditionMode;
+  const changingTrack = audio.dataset.mode !== mode;
+  const status = el('auditionStatus');
+  video.pause();
+  const masterTime = video.currentTime;
+  const masterMoved = Number(audio.dataset.masterTime) !== masterTime;
+  const position = masterMoved ? masterTime : audio.currentTime;
+  audio.dataset.masterTime = masterTime;
+  audio.hidden = false;
+  if (changingTrack) {
+    panel.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+    button.setAttribute('aria-pressed', 'true');
+    audio.dataset.mode = mode;
+    audio.src = `/exports/${panel.dataset.export}/audition-${mode}`;
+  }
+  if (changingTrack || masterMoved) audio.currentTime = position;
+  status.textContent = 'Loading preview…';
+  audio.play().then(() => {
+    if (audio.dataset.mode === mode) status.textContent = '';
+  }).catch(error => {
+    if (audio.dataset.mode === mode && error.name !== 'AbortError') {
+      status.textContent = 'Audio preview unavailable. Try another mix or play the video.';
+    }
+  });
+}
+
+function playheadPanel(entry) {
+  const latest = latestForProfile(entry.job, outputProfile(entry))?.id === entry.id;
+  if (!latest || state.jobs[entry.job]?.revision !== entry.revision) {
+    return '<p class="playhead-panel">Open the latest cut to edit this recording.</p>';
+  }
+  return `<section class="playhead-panel" id="playheadPanel" aria-labelledby="playheadTitle">
+    <h3 id="playheadTitle">Edit in THC</h3>
+    <div class="dialogactions">
+      <button type="button" class="soft" data-playhead-start="edit" data-eid="${entry.id}">Edit this moment</button>
+      <span class="region-tool">
+        <button type="button" class="region-tool-button" id="markElement" data-eid="${entry.id}"
+          aria-label="Select area" aria-describedby="regionToolTip" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M9 4H7a3 3 0 0 0-3 3v2m0 5v2a3 3 0 0 0 3 3h2M14 4h2a3 3 0 0 1 3 3v2M12 11l9 4-4.2 1.3L15 21z"/>
+          </svg>
+        </button>
+        <span class="region-tool-tip" id="regionToolTip" role="tooltip">Click or drag to select an area.</span>
+      </span>
+      <button type="button" class="soft" data-playhead-start="suggest" data-eid="${entry.id}">AI suggestion</button>
+    </div>
+    <form id="playheadForm" class="hidden">
+      <p><strong id="playheadTime"></strong></p>
+      <span id="pinTargetLabel" class="hidden selection-label"></span>
+      <div id="playheadRequest" class="hidden">
+        <div id="playheadMessage" class="hidden playhead-message"></div>
+        <label for="playheadText">What should change?</label>
+        <textarea id="playheadText" rows="3" maxlength="2000" placeholder="Fix the typo in this caption."></textarea>
+        <button type="submit" class="primary" id="planPlayhead">Preview change</button>
+      </div>
+      <details id="pinFields" class="hidden">
+        <summary>Selection and style details</summary>
+        <label for="pinKind">Marked element</label>
+        <select id="pinKind">${pinOptions(annotationKinds)}</select>
+        <div class="pin-scope">
+          <label>Editing domain<select id="pinDomain"><option value="">Pick a domain</option>${pinOptions(annotationDomains)}</select></label>
+          <label>Topic<input id="pinTopic" maxlength="60" placeholder="Optional topic"></label>
+        </div>
+        <label>Editing goal<select id="pinGoal">
+          <option value="clarity">Clarity</option><option value="readability">Readability</option>
+          <option value="pace">Pace</option><option value="emphasis">Emphasis</option>
+          <option value="source_grounding">Source accuracy</option>
+        </select></label>
+        <button type="button" class="soft" id="savePin">Save note</button>
+      </details>
+      <div id="playheadProposal"></div>
+      <output id="playheadResult" role="status"></output>
+      <button type="button" class="primary hidden" id="applyPlayhead">Apply and render</button>
+      <button type="button" class="soft hidden" id="openPlayheadCut">Watch the new cut</button>
+    </form>
+  </section>`;
+}
+
+function pausedFrame(entry) {
+  const player = el('masterReviewPlayer');
+  if (!entry || !player || player.seeking || !Number.isFinite(player.duration) || player.duration <= 0) {
+    throw Error('Wait for the export to load or finish seeking.');
+  }
+  player.pause();
+  return {export: entry.id, sha256: entry.sha256,
+          at: Math.max(0, Math.min(player.currentTime, player.duration - 0.001))};
+}
+
+function beginPlayhead(entry, suggest, focus = true) {
+  const selection = pausedFrame(entry);
+  const form = el('playheadForm');
+  form.selection = Object.freeze(selection);
+  form.recording = entry.job;
+  form.pin = null;
+  form.region = null;
+  form.regionOrigin = null;
+  el('markElement').setAttribute('aria-pressed', 'false');
+  el('playheadMessage').classList.add('hidden');
+  el('planPlayhead').textContent = 'Preview change';
+  form.savedPin = null;
+  el('pinStage').pin = null;
+  for (const id of ['pinMarker', 'markOverlay', 'pinFields', 'pinTargetLabel']) el(id).classList.add('hidden');
+  form.pendingCut = null;
+  form.classList.remove('hidden');
+  const seconds = selection.at;
+  el('playheadTime').textContent = time(seconds) + '.' + String(Math.floor((seconds % 1) * 1000)).padStart(3, '0');
+  el('playheadText').value = '';
+  el('playheadRequest').classList.toggle('hidden', suggest);
+  el('openPlayheadCut').classList.add('hidden');
+  if (suggest) return proposePlayhead(form, '', true);
+  resetPlayheadProposal(form);
+  if (focus) el('playheadText').focus();
+}
+
+function resetPlayheadProposal(form) {
+  form.decision = null;
+  form.sceneCommand = null;
+  form.styleInstruction = '';
+  el('playheadProposal').replaceChildren();
+  el('playheadResult').textContent = '';
+  el('applyPlayhead').classList.add('hidden');
+}
+
+function lockPlayhead(busy) {
+  el('playheadPanel').querySelectorAll('#markElement, #pinFields input, #pinFields select, #savePin, [data-playhead-start], #planPlayhead, #applyPlayhead, #playheadText')
+    .forEach(control => { control.disabled = busy; });
+}
+
+async function proposePlayhead(form, text, suggest) {
+  resetPlayheadProposal(form);
+  if (!suggest && !text.trim()) {
+    el('playheadResult').textContent = 'Enter a specific editing request.';
+    return;
+  }
+  lockPlayhead(true);
+  if (form.region) {
+    el('playheadMessage').textContent = text.trim();
+    el('playheadMessage').classList.remove('hidden');
+  }
+  el('playheadResult').textContent = 'Preparing a proposal…';
+  try {
+    const note = form.pin && await saveAnnotation(form, text);
+    if (!form.isConnected) return;
+    if (note?.blocked) {
+      el('playheadResult').textContent = note.blocked;
+      return;
+    }
+    const payload = note
+      ? {...form.selection, annotation: note.id}
+      : {...form.selection, text, suggest};
+    const {decision, label, frame} = await req('/api/playhead/plan', payload);
+    if (!form.isConnected) return;
+    form.decision = decision;
+    form.styleInstruction = !suggest && !note ? text.trim() : '';
+    if (decision.action !== 'clarify') {
+      const patch = {action: decision.action};
+      if (decision.action === 'caption') Object.assign(patch, {cue: decision.cue, text: decision.text});
+      if (decision.action === 'broll') patch.asset = decision.asset;
+      if (decision.action === 'region_emphasis') patch.text = decision.text;
+      const previewRequest = {
+        recording: form.recording, export: form.selection.export, sha256: form.selection.sha256,
+        frame, decision: patch, annotation: note?.id, style_instruction: form.styleInstruction,
+      };
+      const preview = await req('/api/mvp', {action: 'scene-preview', request: previewRequest});
+      if (!form.isConnected) return;
+      form.sceneCommand = Object.freeze({
+        ...previewRequest, decision: preview.patch, preview_sha256: preview.preview_sha256,
+        request_id: crypto.randomUUID(),
+      });
+    }
+    const content = el('playheadProposal');
+    if (decision.action === 'caption') {
+      content.innerHTML = `<dl><dt>Current caption</dt><dd>${esc(label)}</dd>
+        <dt>Proposed caption</dt><dd>${esc(form.sceneCommand.decision.text)}</dd></dl>`;
+    } else if (decision.action === 'broll') {
+      content.innerHTML = `<p><strong>Replace B-roll</strong> · ${esc(label)}</p>`;
+    } else if (decision.action === 'region_emphasis') {
+      content.innerHTML = '<p><strong>Highlight selected area</strong> · ' + esc(decision.text) + '</p>';
+    } else if (decision.action === 'presenter') {
+      content.innerHTML = '<p><strong>Return to presenter</strong></p>';
+    }
+    el('playheadResult').textContent = decision.reason;
+    el('applyPlayhead').classList.toggle('hidden', decision.action === 'clarify');
+  } catch (error) {
+    if (form.isConnected) el('playheadResult').textContent = error.message;
+  } finally {
+    if (form.isConnected) lockPlayhead(false);
+  }
+}
+
+async function submitPlayhead(form) {
+  if (!form.sceneCommand) return;
+  lockPlayhead(true);
+  try {
+    const result = await req('/api/mvp', {action: 'scene-apply', request: form.sceneCommand});
+    if (!form.isConnected) return;
+    el('applyPlayhead').classList.add('hidden');
+    form.decision = null;
+    form.sceneCommand = null;
+    if (result.status === 'UNCHANGED') {
+      el('playheadResult').textContent = 'This cut already has that change.';
+      return;
+    }
+    form.pendingCut = result;
+    el('playheadResult').textContent = 'Rendering a new cut… · ' + result.job_id.slice(0, 8);
+    await refresh();
+  } catch (error) {
+    if (form.isConnected) el('playheadResult').textContent = error.message;
+  } finally {
+    if (form.isConnected) lockPlayhead(false);
+  }
+}
+
+function updatePlayheadProgress() {
+  const form = el('modal').open && el('playheadForm');
+  const pending = form?.pendingCut;
+  if (!pending) return;
+  const next = versionsFor(pending.recording).find(entry =>
+    entry.pilot_job_id === pending.job_id && entry.revision === pending.revision
+    && outputProfile(entry) === pending.profiles[0]);
+  if (next) {
+    el('playheadResult').textContent = 'New cut ready for review.';
+    const open = el('openPlayheadCut');
+    open.dataset.export = next.id;
+    open.classList.remove('hidden');
+    form.pendingCut = null;
+  } else if (['Failed', 'Interrupted'].includes(state.jobs[pending.recording]?.status)) {
+    el('playheadResult').textContent = 'Rendering stopped. Check the recording in Projects.';
+    form.pendingCut = null;
+  }
+}
+
+document.addEventListener('submit', event => {
+  if (event.target.id !== 'playheadForm') return;
+  event.preventDefault();
+  if (!el('planPlayhead').disabled && !event.target.pendingCut) {
+    proposePlayhead(event.target, el('playheadText').value, false);
+  }
+});
+document.addEventListener('input', event => {
+  if (event.target.closest('#pinFields') || event.target.id === 'playheadText') {
+    const form = el('playheadForm');
+    resetPlayheadProposal(form);
+    el('playheadMessage').classList.add('hidden');
+    if (event.target.id === 'pinKind') {
+      el('pinTargetLabel').textContent = annotationKinds[event.target.value];
+    }
+  }
+});
+
+const annotationDomains = {
+  finance: 'Finance', real_estate: 'Real estate', ai_tutorial: 'AI tutorials',
+  insurance: 'Insurance', logistics: 'Logistics',
+  knowledge: 'Education and explainers', personal_growth: 'Personal growth',
+};
+const annotationKinds = {
+  caption: 'Caption', broll: 'B-roll', presenter: 'Presenter', motion: 'Motion graphic',
+  brand: 'Logo or cover', demo: 'Software demo', other: 'Other element',
+};
+
+function pinOptions(items) {
+  return Object.entries(items).map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
+}
+
+function noteTime(seconds) {
+  return Math.floor(seconds / 60) + ':' + (seconds % 60).toFixed(3).padStart(6, '0');
+}
+
+function annotationHistory(entry) {
+  const notes = Object.values(state.element_annotations || {}).filter(note => note.export === entry.id && note.origin !== 'playhead_prompt');
+  if (!notes.length) return '';
+  return `<details class="pin-history"><summary>Saved annotations · ${notes.length}</summary>
+    <ul>${notes.map(note => `<li><button type="button" class="textbtn" data-show-pin="${note.id}">
+      ${noteTime(note.at)} · <span>${annotationKinds[note.kind]}</span></button><p>${esc(note.text)}</p></li>`).join('')}</ul>
+  </details>`;
+}
+
+function styleCard(entry, note, saved) {
+  const available = ['NEEDS_REVIEW', 'READY'].includes(entry.verdict);
+  const scope = annotationDomains[saved?.domain || note.domain] || 'Editing domain';
+  const clipTime = Number(note.at);
+  return `<section class="style-review-card" aria-label="Style example">
+    <div class="style-review-heading">
+      <h3>Style example</h3>
+      <span class="pill ${saved ? 'live' : 'warn'}">${saved ?
+        (saved.training ? 'Saved for RAG and fine-tuning' : 'Saved for RAG') : 'Awaiting style review'}</span>
+    </div>
+    <div class="style-review-location">
+      <span><strong>${scope}</strong>${note.topic ? ' · ' + esc(note.topic) : ''}</span>
+      <button type="button" class="textbtn" data-style-time="${clipTime}">${noteTime(clipTime)}</button>
+      <a class="textbtn" target="_blank" rel="noopener"
+         href="/exports/${encodeURIComponent(note.export)}/mp4#t=${clipTime}">Before edit</a>
+    </div>
+    ${saved ? '' : available ? `<div class="style-review-action">
+      ${note.domain ? '' : `<label>Editing domain<select id="styleDomain-${note.id}"><option value="">Pick a domain</option>${pinOptions(annotationDomains)}</select></label>`}
+      <p>Watch the change before saving its rule for future edits in this style.</p>
+      <label><input type="checkbox" id="styleTraining-${note.id}"> Also allow model-training export.</label>
+      <button type="button" class="soft" data-promote-pin="${note.id}" data-eid="${entry.id}">Reviewed · Save to RAG</button>
+    </div>` : '<p class="style-review-help">Resolve the issue in this render before saving its style.</p>'}
+  </section>`;
+}
+
+function styleReplay(entry) {
+  return Object.values(state.element_annotations || {}).filter(note => note.style_candidate &&
+    note.job === entry.job && note.profile === outputProfile(entry) && note.applied?.revision === entry.revision &&
+    note.export !== entry.id)
+    .map(note => styleCard(entry, note, state.style_examples?.[note.id])).join('');
+}
+
+function seekReviewMoment(at) {
+  const player = el('masterReviewPlayer');
+  const seek = () => {
+    if (!player.isConnected) return;
+    player.pause();
+    player.currentTime = Math.min(at, Math.max(0, player.duration - .001));
+  };
+  if (player.readyState) seek();
+  else player.addEventListener('loadedmetadata', seek, {once:true});
+}
+
+function pictureBounds() {
+  const player = el('masterReviewPlayer');
+  const bounds = player.getBoundingClientRect();
+  const scale = Math.min(bounds.width / player.videoWidth, bounds.height / player.videoHeight);
+  const width = player.videoWidth * scale, height = player.videoHeight * scale;
+  return {left: bounds.left + (bounds.width - width) / 2,
+          top: bounds.top + (bounds.height - height) / 2, width, height};
+}
+
+function drawSelection(region, pin, preview = false) {
+  const marker = el('pinMarker'), frame = pictureBounds(), stage = el('pinStage').getBoundingClientRect();
+  marker.classList.toggle('selection-rectangle', Boolean(region));
+  marker.classList.toggle('selection-preview', preview);
+  marker.style.left = frame.left - stage.left + frame.width * (region ?? pin).x + 'px';
+  marker.style.top = frame.top - stage.top + frame.height * (region ?? pin).y + 'px';
+  marker.style.width = region ? frame.width * region.w + 'px' : '';
+  marker.style.height = region ? frame.height * region.h + 'px' : '';
+  marker.classList.remove('hidden');
+}
+
+function paintPin() {
+  const marker = el('pinMarker');
+  if (!marker || !el('markOverlay').classList.contains('hidden')) return;
+  const note = el('pinStage').pin;
+  const player = el('masterReviewPlayer');
+  if (note && player.paused && Math.abs(player.currentTime - note.at) < 1 / 30) {
+    drawSelection(note.region, note.pin);
+  } else {
+    marker.classList.add('hidden');
+  }
+}
+
+function watchPin(note) {
+  const player = el('masterReviewPlayer');
+  if (!player.videoWidth) {
+    player.addEventListener('loadedmetadata', () => {
+      if (player.isConnected) watchPin(note);
+    }, {once:true});
+    return;
+  }
+  player.pause();
+  el('pinStage').pin = note;
+  if (player.currentTime !== note.at) player.currentTime = note.at;
+  paintPin();
+}
+
+function cancelRegion() {
+  el('markElement').setAttribute('aria-pressed', 'false');
+  el('markOverlay').classList.add('hidden');
+  el('markOverlay').gesture = null;
+  el('playheadResult').textContent = '';
+  paintPin();
+}
+
+function waitForSelectionFrame(player) {
+  if (player.readyState && !player.seeking) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const controller = new AbortController();
+    const fail = () => {
+      clearTimeout(timer);
+      controller.abort();
+      reject(Error('The video could not load the selected frame.'));
+    };
+    const timer = setTimeout(fail, 8000);
+    const ready = () => {
+      if (!player.readyState || player.seeking) return;
+      clearTimeout(timer);
+      controller.abort();
+      resolve();
+    };
+    for (const event of ['loadedmetadata', 'seeked']) {
+      player.addEventListener(event, ready, {signal: controller.signal});
+    }
+    player.addEventListener('error', fail, {signal: controller.signal});
+  });
+}
+
+async function startPin(entry) {
+  const overlay = el('markOverlay');
+  if (!overlay.classList.contains('hidden')) {
+    cancelRegion();
+    return;
+  }
+  const form = el('playheadForm');
+  const player = el('masterReviewPlayer');
+  lockPlayhead(true);
+  try {
+    await waitForSelectionFrame(player);
+    if (!form.isConnected) return;
+    el('dialogError').classList.add('hidden');
+    beginPlayhead(entry, false, false);
+    el('playheadRequest').classList.add('hidden');
+    el('playheadResult').textContent = 'Finding selectable areas…';
+    const result = await req('/api/annotations/regions', form.selection);
+    if (!form.isConnected) return;
+    form.regions = result.regions;
+    el('pinDomain').value = result.domain;
+    el('pinTopic').value = result.topic || '';
+    el('pinGoal').value = 'clarity';
+    overlay.classList.remove('hidden');
+    el('markElement').setAttribute('aria-pressed', 'true');
+    overlay.focus();
+    el('playheadResult').textContent = 'Click an area or drag a box on the video.';
+  } catch (error) {
+    if (form.isConnected) notify(error.message);
+  } finally {
+    if (form.isConnected) lockPlayhead(false);
+  }
+}
+
+function framePoint(event, bounded = false) {
+  const area = pictureBounds();
+  const x = (event.clientX - area.left) / area.width;
+  const y = (event.clientY - area.top) / area.height;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  if (bounded) return {x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y))};
+  return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? {x, y} : null;
+}
+
+function containsPoint(box, point) {
+  return point.x >= box.x && point.x <= box.x + box.w && point.y >= box.y && point.y <= box.y + box.h;
+}
+
+function layoutHit(form, point) {
+  return form.regions.find(layer => containsPoint(layer.region, point));
+}
+
+function manualBox(a, b) {
+  const w = Math.max(.016, Math.abs(a.x - b.x)), h = Math.max(.016, Math.abs(a.y - b.y));
+  return {x: Math.min(a.x, b.x, 1 - w), y: Math.min(a.y, b.y, 1 - h), w, h};
+}
+
+function clickBox(form, point) {
+  const hit = layoutHit(form, point);
+  if (hit) return {...hit, origin: 'layout'};
+  const w = .24, h = .16;
+  return {kind: 'other', origin: 'point', region: {
+    x: Math.max(0, Math.min(1 - w, point.x - w/2)),
+    y: Math.max(0, Math.min(1 - h, point.y - h/2)), w, h,
+  }};
+}
+
+function finishRegion(selection) {
+  const form = el('playheadForm');
+  form.region = selection.region;
+  form.regionOrigin = selection.origin;
+  const {x, y, w, h} = selection.region;
+  form.pin = {x: x + w/2, y: y + h/2};
+  el('pinKind').value = selection.kind;
+  el('pinTargetLabel').textContent = annotationKinds[selection.kind];
+  if (selection.kind === 'caption') el('pinGoal').value = 'readability';
+  el('markElement').setAttribute('aria-pressed', 'false');
+  el('markOverlay').classList.add('hidden');
+  el('markOverlay').gesture = null;
+  watchPin({...form.selection, pin: form.pin, region: form.region});
+  for (const id of ['playheadRequest', 'pinFields', 'pinTargetLabel']) el(id).classList.remove('hidden');
+  el('pinFields').open = false;
+  el('planPlayhead').textContent = 'Send edit request';
+  el('playheadResult').textContent = '';
+  el('playheadText').focus();
+}
+
+document.addEventListener('pointerdown', event => {
+  const overlay = event.target;
+  if (overlay.id !== 'markOverlay' || event.button !== 0 || overlay.gesture) return;
+  const point = framePoint(event);
+  if (!point) return;
+  overlay.gesture = {pointer: event.pointerId, point, x: event.clientX, y: event.clientY};
+  overlay.setPointerCapture(event.pointerId);
+});
+document.addEventListener('pointermove', event => {
+  const overlay = event.target;
+  if (overlay.id !== 'markOverlay') return;
+  const drag = overlay.gesture;
+  if (drag) {
+    const point = framePoint(event, true);
+    if (point && drag.pointer === event.pointerId) drawSelection(manualBox(drag.point, point), null, true);
+  } else {
+    const point = framePoint(event), form = el('playheadForm');
+    const hit = point && layoutHit(form, point);
+    if (hit) drawSelection(hit.region, null, true);
+    else el('pinMarker').classList.add('hidden');
+  }
+});
+document.addEventListener('pointerup', event => {
+  const overlay = event.target;
+  if (overlay.id !== 'markOverlay' || overlay.gesture?.pointer !== event.pointerId) return;
+  const form = el('playheadForm'), drag = overlay.gesture;
+  const point = framePoint(event, true);
+  overlay.gesture = null;
+  if (!point) return;
+  if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 7) {
+    finishRegion(clickBox(form, drag.point));
+    return;
+  }
+  const region = manualBox(drag.point, point);
+  const hit = layoutHit(form, {x: region.x + region.w/2, y: region.y + region.h/2});
+  const box = hit?.region;
+  const coverage = box ? Math.max(0, Math.min(region.x+region.w, box.x+box.w) - Math.max(region.x, box.x))
+    * Math.max(0, Math.min(region.y+region.h, box.y+box.h) - Math.max(region.y, box.y)) / (region.w*region.h) : 0;
+  finishRegion({region, kind: coverage >= .5 ? hit.kind : 'other', origin: 'drag'});
+});
+document.addEventListener('pointercancel', event => {
+  if (event.target.id !== 'markOverlay') return;
+  event.target.gesture = null;
+  el('pinMarker').classList.add('hidden');
+});
+document.addEventListener('keydown', event => {
+  if (event.target.id !== 'markOverlay') return;
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    const form = el('playheadForm'), first = form.regions[0];
+    finishRegion(first ? {...first, origin: 'layout'} : clickBox(form, {x: .5, y: .5}));
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    cancelRegion();
+    el('markElement').focus();
+  }
+});
+for (const event of ['seeked', 'play', 'pause']) {
+  document.addEventListener(event, e => {
+    if (e.target.id === 'masterReviewPlayer') paintPin();
+  }, true);
+}
+window.addEventListener('resize', paintPin);
+
+
+async function saveAnnotation(form, text) {
+  const payload = {...form.selection, pin: form.pin, text, kind: el('pinKind').value,
+                   domain: el('pinDomain').value, topic: el('pinTopic').value, goal: el('pinGoal').value};
+  if (form.region) Object.assign(payload, {region: form.region, region_origin: form.regionOrigin});
+  const serialized = JSON.stringify(payload);
+  if (form.savedPin?.serialized === serialized) return form.savedPin.note;
+  const note = await req('/api/annotations/save', payload);
+  form.savedPin = {serialized, note};
+  if (form.isConnected) {
+    (state.element_annotations ||= {})[note.id] = note;
+    el('pinHistory').innerHTML = annotationHistory({id: note.export});
+  }
+  return note;
+}
+
+async function handleAnnotationButton(button) {
+  if (button.id === 'markElement') {
+    if (!el('playheadForm').pendingCut) await startPin(state.exports.find(entry => entry.id === button.dataset.eid));
+  } else if (button.id === 'savePin') {
+    const form = el('playheadForm');
+    lockPlayhead(true);
+    try {
+      await saveAnnotation(form, el('playheadText').value);
+      if (form.isConnected) el('playheadResult').textContent = form.savedPin.note.style_candidate
+        ? 'Annotation saved and queued for style review.' : 'Annotation saved.';
+    } finally {
+      if (form.isConnected) lockPlayhead(false);
+    }
+  } else if (button.dataset.showPin) {
+    watchPin(state.element_annotations[button.dataset.showPin]);
+  } else if (button.dataset.styleTime !== undefined) {
+    seekReviewMoment(Number(button.dataset.styleTime));
+  } else if (button.dataset.promotePin) {
+    const id = button.dataset.promotePin;
+    const entry = state.exports.find(item => item.id === button.dataset.eid);
+    button.disabled = true;
+    try {
+      const saved = await req('/api/annotations/approve', {
+        annotation: id, after: entry.id, sha256: entry.sha256,
+        domain: el('styleDomain-' + id)?.value,
+        reviewed: true,
+        rag: true,
+        training: el('styleTraining-' + id).checked,
+      });
+      await refresh();
+      if (button.isConnected) {
+        button.closest('.style-review-card').outerHTML = styleCard(entry, state.element_annotations[id], saved);
+      }
+    } finally {
+      if (button.isConnected) button.disabled = false;
+    }
+  } else {
+    return false;
+  }
+  return true;
+}
+
+
+function openLinkedReview() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.has('compare')) {
+    tab('exports');
+    const item = (state.comparisons || []).find(pair => pair.id === params.get('compare'));
+    if (item) openComparison(item, Number(params.get('t')) || 0);
+    else notify('The requested A/B pair is unavailable.');
+    return;
+  }
+  if (!params.has('review')) return;
+  const id = params.get('review');
+  const hash = params.get('sha256');
+  const matched = state.exports.find(e => e.id===id && e.sha256===hash && hasExportMedia(e));
+  tab('exports');
+  if (!matched) {
+    dialog('Review link unavailable', '<p>Open the requested export in Outputs and check its SHA-256 before reviewing.</p>');
+    return;
+  }
+  review(matched.id);
+  const seconds = Number(params.get('t'));
+  if (seconds > 0 && seconds < matched.duration) {
+    const player = el('masterReviewPlayer');
+    if (player.readyState) player.currentTime = seconds;
+    else player.addEventListener('loadedmetadata', () => { player.currentTime = seconds; }, {once:true});
+  }
+}
+function reviewEvidence(e,draft){
  const d=e.duration,samples=[Math.min(3,d/4),d/2,Math.max(0,d-2)],labels={A:'Opening, payoff and CTA',B:'Visible target, action and readable result',C:'Vietnamese names, numbers and caption timing',D:'Animation purpose and SFX alignment',E:'Intact speech, natural cuts and intelligible mix',F:'Export, captions and reproducible recipe'};
- return `<details class="evidence"><summary>Review observations · required for approval</summary><label>Your name<input id="reviewerName" autocomplete="name" placeholder="Person who watched and listened"></label><label><input id="explicitAttestation" type="checkbox"> I explicitly attest that I watched and listened to this entire exact MP4 at 1× and phone size. My name and decision apply only to this run and SHA256.</label>${Object.entries(labels).map(([k,label])=>`<label>${k} · ${label}<textarea data-qc-note="${k}" rows="2" placeholder="00:12 · What you saw or heard…"></textarea></label>`).join('')}<p>Check lip sync at these moments; enter the observed offset in output frames (0 if aligned).</p>${samples.map((t,i)=>`<label>${time(t)} · lip-sync offset<input type="number" step="any" data-sync-time="${t}" aria-label="Lip-sync offset ${i+1}"></label>`).join('')}${(e.technical?.kit_qc?.measurements?.cue_offsets||[]).map(c=>`<div class="cue-evidence"><strong>${esc(c.id)}</strong><audio controls src="/exports/${e.id}/sfx_stem"></audio><label><input type="checkbox" data-cue-reviewed="${esc(c.id)}"> I checked the isolated effect and final mix at this event.</label><label>Observed offset in frames<input type="number" step="any" data-cue-offset="${esc(c.id)}"></label></div>`).join('')}</details>`;
+ return `<details class="evidence"${draft?' open':''}><summary>Review observations · required for approval</summary><label>Your name<input id="reviewerName" autocomplete="name" maxlength="120" value="${esc(draft?.action?.reviewer)}" placeholder="Person who watched and listened"></label><label><input id="explicitAttestation" type="checkbox"> I watched and listened to this exact MP4 at 1× and phone size, and confirm the content, proof, captions and mix.</label>${Object.entries(labels).map(([k,label])=>`<label>${k} · ${label}<textarea data-qc-note="${k}" rows="2" maxlength="2000" placeholder="00:12 · What you saw or heard…">${esc(draft?.action?.gate_notes?.[k])}</textarea></label>`).join('')}<p>Check lip sync at these moments; enter the observed offset in output frames (0 if aligned).</p>${samples.map((t,i)=>`<label>${time(t)} · lip-sync offset<input type="number" step="any" data-sync-time="${t}" aria-label="Lip-sync offset ${i+1}"></label>`).join('')}${(e.technical?.kit_qc?.measurements?.cue_offsets||[]).map(c=>`<div class="cue-evidence"><strong>${esc(c.id)}</strong><audio controls src="/exports/${e.id}/sfx_stem"></audio><label><input type="checkbox" data-cue-reviewed="${esc(c.id)}"> I checked the isolated effect and final mix at this event.</label><label>Observed offset in frames<input type="number" step="any" data-cue-offset="${esc(c.id)}"></label></div>`).join('')}</details>`;
 }
 function tab(name) {
   el("work").classList.toggle("hidden", name !== "workspace");
   el("out").classList.toggle("hidden", name !== "exports");
   all("[data-tab]").forEach((b) =>
-    b.classList.toggle("active", b.dataset.tab === name),
+    { const active = b.dataset.tab === name; b.classList.toggle("active", active); if (active) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); },
   );
 }
 function allowChange() {
@@ -247,9 +1018,19 @@ function changeSelection(ids) {
   draw();
   localStorage.setItem('cutroom-selection:'+state.data_folder,JSON.stringify([...selected]));
 }
+function inProject(asset, id) {
+  return !asset.project_collection || state.jobs[id]?.collection === asset.project_collection;
+}
+function assignedBroll(asset, id) {
+  return asset.source_role === 'broll' && inProject(asset, id) &&
+    (asset.owner_jobs?.includes(id) || (asset.project_collection && !asset.owner_jobs?.length));
+}
 function refs() {
-  return Object.values(state.assets || {}).filter(
-    (x) => x.kind === "reference",
+  const ids = selectedIds();
+  const collection = el('sourceCollection')?.value;
+  return Object.values(state.assets || {}).filter(asset =>
+    asset.kind === 'reference' && asset.project_role !== 'logo-animation' &&
+    (!asset.project_collection || (ids.length ? ids.every(id => inProject(asset, id)) : asset.project_collection === collection))
   );
 }
 function options(id, none = true) {
@@ -299,15 +1080,22 @@ function setDirty(k) {
 }
 function drawList() {
   const focusRow=document.activeElement?.closest('[data-row]')?.dataset.row;
-  const focusCheckbox=document.activeElement?.matches('input[type=checkbox]');
   const allJobs = Object.values(state.jobs || {}),oldCollection=el('sourceCollection').value;
-  el('sourceCollection').innerHTML='<option value="">All projects</option>'+[...new Set(allJobs.map(j=>j.collection).filter(Boolean))].sort().map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');el('sourceCollection').value=oldCollection;
-  const jobs=visibleSources();
+  const names = new Set([...(state.projects || []), ...allJobs.map(j => j.collection).filter(Boolean)]);
+  el('sourceCollection').innerHTML = '<option value="">All projects</option>' +
+    `<option data-unassigned="true" value="${unassignedKey(names)}">Unassigned</option>` +
+    [...names].sort().map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join('');
+  el('sourceCollection').value = oldCollection;
+  if (el('sourceCollection').selectedIndex < 0) el('sourceCollection').selectedIndex = 0;
+  const duplicates = duplicateSources();
+  const withOutputs = recordingsWithOutputs();
+  const jobs = visibleSources(duplicates);
+
   const ids = selectedIds();
-  el("clipCount").textContent = allJobs.length;
-  el('topImport').classList.toggle('hidden',!allJobs.length);
-  el('topImport').textContent='＋ Add recordings';
-  el("emptyDrop").classList.toggle("hidden", !!allJobs.length);
+  el("clipCount").textContent = jobs.length;
+  const emptyProject = !allJobs.some(job => !job.archived && inCollection(job, 'sourceCollection'));
+  const showDrop = emptyProject && el('sourceVisibility').value === 'active' && !el('sourceSearch').value && !el('sourceStatus').value;
+  el("emptyDrop").classList.toggle("hidden", !showDrop);
   el("selectAll").disabled = !jobs.length;
   el("selectAll").textContent =
     ids.length === jobs.length && jobs.length
@@ -324,33 +1112,34 @@ function drawList() {
         (selected.has(j.id) ? "chosen" : "") +
         '" data-row="' +
         j.id +
-        '"><input aria-label="Select ' +
-        esc(sourceName(j.id)) +
-        '" type="checkbox" ' +
-        (selected.has(j.id) ? "checked" : "") +
-        ">" +
+        '">' +
         thumb(a) +
-        '<div class="details"><button class="name clip-name" title="Edit '+esc(a.name)+'">' +
+        '<div class="details"><button class="name clip-name" title="'+esc(sourceName(j.id))+'">' +
         esc(sourceName(j.id)) +
         '</button><div class="detail">' +
-        `Original · Take ${j.take_number||1} · ${j.id.slice(0,8)} · ${versionsFor(j.id).length} cut${versionsFor(j.id).length===1?'':'s'}${j.collection?' · '+esc(j.collection):''}${j.archived?' · Archived':''}<br>`+time(a.duration) +
+        (j.take_number > 1 ? `Take ${j.take_number} · ` : '') + time(a.duration) +
         " · " +
         (j.script_issue ? esc(j.script_issue) : j.settings.script.trim() ? "Script attached" : "Needs script") +
         (locked(j)||j.status==='Failed' ? " · " + esc(j.stage.slice(0,100)) : "") +
         "</div></div>" +
-        status(j.status) + (!j.settings.script.trim()&&!locked(j)?`<button class="textbtn add-script" data-add-script="${j.id}">Add script</button>`:'') +`<button type="button" class="textbtn" data-manage-source="${j.id}">Manage</button>${latestFor(j.id)?`<button type="button" class="textbtn" data-source-cuts="${j.id}">View cuts</button>`:''}`+
-        "</div>"
+        '<div class="clip-actions">' +
+        (duplicates.has(j.id) ? status('Duplicate file') : '') +
+        status(j.status) + (!j.settings.script.trim()&&!locked(j)?`<button class="textbtn add-script" data-add-script="${j.id}">Add script</button>`:'') +`<button type="button" class="textbtn" data-manage-source="${j.id}">Manage</button>${withOutputs.has(j.id)?`<button type="button" class="textbtn" data-source-cuts="${j.id}">View cuts</button>`:''}`+
+        "</div></div>"
       );
     })
     .join("");
-  if(!jobs.length&&allJobs.length)el('clips').innerHTML='<div class="simple-empty">No sources match this view. Try another project, search or archive filter.</div>';
+  if (!jobs.length && !showDrop) {
+    const message = el('sourceStatus').value === 'duplicate' ? 'No duplicate video files here.' : 'No recordings in this view.';
+    el('clips').innerHTML = `<div class="simple-empty">${message}</div>`;
+  }
   const downloadable = ids.filter((k) =>
     state.exports.some((e) => e.job === k),
   );
   el("selectedDownload").classList.toggle("hidden", !downloadable.length);
   el("selectedDownload").href =
     "/downloads/latest.zip?jobs=" + encodeURIComponent(downloadable.join(","));
-  const ready=ids.filter(k=>!state.jobs[k].archived&&!locked(state.jobs[k])&&state.jobs[k].status!=='Failed'&&state.jobs[k].settings.script.trim()&&!state.jobs[k].script_issue).length;
+  const ready=ids.filter(k=>!state.jobs[k].archived&&!locked(state.jobs[k])&&state.jobs[k].settings.script.trim()&&!state.jobs[k].script_issue).length;
   el("queue").disabled = !ready || !state.tools;
   el("queue").textContent = `Render ${ready} video${ready===1?'':'s'}`;
   el("queueHint").textContent = jobs.some(locked)
@@ -359,7 +1148,7 @@ function drawList() {
       jobs.filter((j) => j.status === "Queued").length +
       " queued"
     : `${ids.length} selected · ${ready} ready · ${ids.length-ready} need input`;
-  if(focusRow)document.querySelector(`[data-row="${focusRow}"] ${focusCheckbox?'input':'.clip-name'}`)?.focus({preventScroll:true});
+  if(focusRow)document.querySelector(`[data-row="${focusRow}"] .clip-name`)?.focus({preventScroll:true});
 }
 function drawInserts() {
   el("insertRows").innerHTML =
@@ -430,7 +1219,10 @@ function drawForm() {
     },
   );
   el('music_asset').innerHTML='<option value="">Choose a cleared track…</option>'+Object.values(state.assets).filter(a=>a.kind==='music').map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join('');
-  el('brand_logo').innerHTML='<option value="">No logo</option>'+Object.values(state.assets).filter(a=>a.kind==='graphic').map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join('');
+  el('brand_logo').innerHTML='<option value="">No logo</option>'+Object.values(state.assets).filter(a=>a.kind==='graphic' && (!a.project_role || a.project_role==='logo') && ids.every(id=>inProject(a,id))).map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join('');
+  el('brand_clip').innerHTML='<option value="">Không dùng clip</option>'+Object.values(state.assets)
+    .filter(a=>a.kind==='reference'&&a.source_role!=='style_reference'&&(!a.project_role||a.project_role==='logo-animation')&&ids.every(id=>inProject(a,id)&&(!a.owner_jobs?.length||a.owner_jobs.includes(id))))
+    .map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join('');
   extraSettings.forEach(k=>{el(k).value=first[k]??({motion_profile:'baseline',motion_intensity:.5,music_mode:'off',music_track:'calm',music_gain_db:-20,music_asset:'',planner_mode:'built_in'}[k]);});
   const planner=state.jobs[ids[0]].planner_receipt;el('plannerStatus').textContent=planner?(planner.origin+' · '+planner.model_version+' · '+(planner.weights_loaded?'weights actually loaded':'no model weights loaded')+(planner.fallback?' · '+planner.fallback:'')):'Built-in rules · no model weights loaded. Pacing references do not automatically enter training.';
   const mixed = (k) =>
@@ -444,7 +1236,7 @@ function drawForm() {
       "Different scripts selected. Type to replace all selected scripts…";
   } else el("script").placeholder = "Paste what the presenter says…";
   el("style_ref").innerHTML = options(first.style_ref);
-  ["style", "fit", "insert_sound", "caption_position", "style_ref",'motion_profile','music_mode','music_track','music_asset','planner_mode'].forEach(
+  ["style", "fit", "insert_sound", "caption_position", "style_ref",'motion_profile','music_mode','music_track','music_asset','planner_mode','brand_clip'].forEach(
     (k) => {
       const v = el(k);
       v.querySelector('option[value="__mixed"]')?.remove();
@@ -481,7 +1273,7 @@ function drawForm() {
 function drawCreator(ids){
  const panel=el('creatorPanel');if(!panel||panel.dataset.jobid===ids[0]&&panel.contains(document.activeElement))return;panel.dataset.jobid=ids[0]||'';
  if(ids.length!==1){panel.innerHTML='';return;}
- const id=ids[0],j=state.jobs[id],c=j.creator,files=refs().filter(a=>(a.owner_jobs||[]).includes(id));
+ const id=ids[0],j=state.jobs[id],c=j.creator,files=refs().filter(a=>assignedBroll(a,id)||(a.owner_jobs||[]).includes(id));
  panel.innerHTML=`<details class="creator-files"><summary>Files for this recording</summary><p>Recording: ${esc(state.assets[id].name)}</p><p>Script: ${j.settings.script.trim()?'attached / editable below':'optional — local captions can read the recording'}</p><p>B-roll: ${files.filter(a=>a.source_role==='broll').map(a=>esc(a.name)).join(', ')||'none assigned'}</p><p>Style reference: ${esc(state.assets[j.settings.style_ref]?.name||'none')}</p><button type="button" id="attachCreatorScript" class="textbtn">Attach a prepared TXT / SRT</button></details>`;
  if(!c){panel.innerHTML+='<p class="notice">Make first cut creates a presenter-only candidate when no usable B-roll is assigned. Your original remains intact.</p>';return;}
  if(c.caption_timing_fallback_ranges?.length)panel.innerHTML+=`<p class="notice">${c.caption_timing_fallback_ranges.length} phrase windows use estimated timing because word timestamps were uncertain. Listen and retime those ranges before release.</p>`;
@@ -490,7 +1282,7 @@ function drawCreator(ids){
 }
 function anchorControls(r){
  const coords=(label,key,values,names)=>`<div class="roi-inputs">${names.map((name,j)=>`<label>${label} ${name}<input type="number" min="0" data-anchor-array="${key}" data-coordinate="${j}" value="${values?.[j]??''}"></label>`).join('')}</div>`;
- return `<details class="anchor-controls"><summary>Verified target, contact and result</summary><small>Use source seconds and pixels. Leave unobserved anchors blank.</small>${['target','contact','result'].map(k=>`<label>${k==='target'?'Control recognizable':k==='contact'?'Actual contact':'Success visible'} (source s)<input type="number" min="0" step="any" data-anchor="${k}" value="${r.anchors?.[k]??''}"></label>`).join('')}${coords('Control','roi_source',r.anchors?.roi_source,['x','y','width','height'])}${coords('Success','result_roi_source',r.anchors?.result_roi_source,['x','y','width','height'])}${coords('Contact point','contact_point_source',r.anchors?.contact_point_source,['x','y'])}<details><summary>Source crop · optional</summary><small>Original source pixels. Keep important details in view.</small>${coords('Crop','crop',r.crop,['width','height','x','y'])}</details></details>`;
+ return `<details class="anchor-controls"><summary>Verified target, contact and result</summary><small>Use source seconds and pixels. Leave unobserved anchors blank.</small>${['target','contact','result'].map(k=>`<label>${k==='target'?'Control recognizable':k==='contact'?'Actual contact':'Success visible'} (source s)<input type="number" min="0" step="any" data-anchor="${k}" value="${r.anchors?.[k]??''}"></label>`).join('')}${coords('Control','roi_source',r.anchors?.roi_source,['x','y','width','height'])}${coords('Success','result_roi_source',r.anchors?.result_roi_source,['x','y','width','height'])}${coords('Contact point','contact_point_source',r.anchors?.contact_point_source,['x','y'])}<details><summary>Source crop · optional</summary><small>Original source pixels. Keep important details in view.</small>${coords('Crop','crop',r.crop,['width','height','x','y'])}<label>Crop 16:9 · width, height, x, y<input data-wide-crop value="${(r.landscape_crop||[]).join(', ')}" placeholder="Leave blank to use the same source window"></label></details></details>`;
 }
 function drawFraming(){
  const id=selectedIds()[0],a=state.assets?.[id];if(!a)return;
@@ -539,7 +1331,7 @@ function draw() {
   el("matchRefs").disabled = !selectedIds().some(
     (id) => !locked(state.jobs[id]) && state.jobs[id].settings.script.trim(),
   );
-  el("exportCount").textContent = state.exports.length;
+  el("exportCount").textContent = latestOutputs(state.exports).filter(e => !state.jobs[e.job]?.archived).length;
   el("batchDownload").classList.toggle("hidden", !state.exports.length);
   drawExports();
   el("setupBanner").classList.toggle("hidden", !!state.tools);
@@ -552,13 +1344,200 @@ function draw() {
       ) +
       '</span><button class="soft" data-setup>Encoder setup</button>';
 }
+function openSourceComparison(host, outputUrl, version, aligned) {
+  const asset = state.assets[host];
+  if (asset?.kind !== 'host') return;
+  dialog('Đối chiếu · ' + asset.name,
+    '<section class="source-compare"><div class="source-switch" role="group" aria-label="Chọn video để xem">' +
+    '<button type="button" class="soft" aria-pressed="true">Bản dựng</button>' +
+    '<button type="button" class="soft" aria-pressed="false">Bản gốc</button></div>' +
+    '<video controls playsinline preload="metadata" aria-label="Bản dựng"></video>' +
+    '<video controls playsinline preload="metadata" aria-label="Bản gốc" hidden></video>' +
+    '<p class="detail" aria-live="polite"></p></section>');
+  const pane = el('dialogBody').querySelector('.source-compare');
+  const players = [...pane.querySelectorAll('video')];
+  const buttons = [...pane.querySelectorAll('button')];
+  const note = pane.querySelector('p');
+  const names = [version, asset.name];
+  let active = 0;
+  let switchId = 0;
+  function describe() {
+    note.textContent = names[active] + ' · ' + (aligned ? 'Chuyển bản để xem cùng mốc.' : 'Mỗi bản giữ vị trí xem riêng.');
+    if (players[active].error) note.textContent = 'Không mở được ' + names[active] + '.';
+  }
+  players.forEach((player, index) => player.addEventListener('error', () => {
+    if (active === index) describe();
+  }));
+  players[0].src = outputUrl;
+  players[1].src = '/assets/' + encodeURIComponent(host) + '/media';
+  describe();
+  buttons.forEach((button, index) => button.onclick = () => {
+    if (index === active) return;
+    const previous = players[active];
+    const at = previous.currentTime;
+    const playing = !previous.paused && !previous.ended;
+    previous.pause();
+    previous.hidden = true;
+    buttons[active].setAttribute('aria-pressed', 'false');
+    active = index;
+    const ticket = ++switchId;
+    const current = players[index];
+    current.hidden = false;
+    button.setAttribute('aria-pressed', 'true');
+    describe();
+    function resume() {
+      if (ticket !== switchId || !pane.isConnected || !el('modal').open) return;
+      if (aligned && Number.isFinite(current.duration)) current.currentTime = Math.min(at, current.duration);
+      if (playing) current.play().catch(() => {});
+    }
+    if (current.readyState >= 1) resume();
+    else current.addEventListener('loadedmetadata', resume, {once:true});
+  });
+  el('modal').addEventListener('close', () => {
+    switchId++;
+    for (const player of players) {
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+    }
+  }, {once:true});
+}
+
+function sourceCompareButton(row) {
+  if (!row.originalHost || state.assets[row.originalHost]?.kind !== 'host') return null;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'soft';
+  button.textContent = 'So với bản gốc';
+  button.onclick = () => openSourceComparison(row.originalHost, row.media_url, row.title, row.sameSourceTime === true);
+  return button;
+}
+
+function resolvedDeliveredRows() {
+  const completed = new Map(Object.values(state.portrait_renders || {})
+    .filter(job => job.done && job.sha256 && job.media_url)
+    .map(job => [job.sha256, job]));
+  return (state.delivered_outputs || []).map(row => {
+    const render = completed.get(row.sha256);
+    if (!render || render.host !== row.episode || render.media_url !== row.media_url) {
+      const host = !row.asset && state.assets[row.episode]?.kind === 'host' && state.jobs[row.episode];
+      return host ? {...row, originalHost: row.episode, asset: row.episode, project: host.collection || ''} : row;
+    }
+    return {...row, originalHost: render.host, sameSourceTime: true, asset: render.host, project: state.jobs[render.host]?.collection || '',
+      title: row.title + ' · Timeline dọc r' + render.revision};
+  });
+}
+function drawDeliveredOutputs() {
+  const panel = el('deliveredOutputs');
+  if (!panel) return;
+  const project = el('exportProject')?.value;
+  const source = el('exportSource')?.value;
+  const profile = el('exportProfile')?.value;
+  const rows = resolvedDeliveredRows().filter(row =>
+    (!project || row.project === project || (!row.project && el('exportProject')?.selectedOptions[0]?.dataset.unassigned)) &&
+    (!source || row.asset === source) && (!profile || row.profile === profile));
+  panel.hidden = !rows.length;
+  const empty = el('outputs')?.querySelector('.outempty');
+  if (empty) empty.hidden = rows.length > 0;
+  const signature = JSON.stringify(rows);
+  if (panel.dataset.receipts === signature) return;
+  panel.dataset.receipts = signature;
+  panel.replaceChildren();
+  if (!rows.length) return;
+  const heading = document.createElement('h2');
+  heading.textContent = 'Bản bàn giao (' + rows.length + ')';
+  panel.append(heading);
+  for (const row of rows) {
+    const card = document.createElement('article');
+    card.className = 'exportrow';
+    const label = document.createElement('div');
+    label.className = 'details';
+    const title = document.createElement('strong');
+    title.textContent = row.title;
+    const info = document.createElement('div');
+    info.className = 'detail';
+    info.textContent = row.episode + ' · ' + row.profile + ' · Chờ xem lại';
+    label.append(title, info);
+    const open = document.createElement('a');
+    open.className = 'soft';
+    open.href = row.media_url || '/assets/' + encodeURIComponent(row.asset) + '/media';
+    open.target = '_blank';
+    open.rel = 'noopener';
+    open.textContent = 'Xem MP4';
+    open.title = 'Mở đúng video đã đối chiếu với danh sách bàn giao';
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    actions.append(open);
+    const sourceButton = sourceCompareButton(row);
+    if (sourceButton) actions.append(sourceButton);
+    card.append(label, actions);
+    panel.append(card);
+  }
+}
+let outputRevision = null;
+let checkingOutputs = false;
+async function refreshIdleOutputs() {
+  if (checkingOutputs || polling || document.hidden || !state.jobs || el('out').classList.contains('hidden') ||
+      el('modal')?.open || importing || waiting) return;
+  checkingOutputs = true;
+  try {
+    const {revision} = await req('/api/output-revision');
+    if (revision === outputRevision) return;
+    const fresh = await req('/api/state');
+    if (el('modal')?.open || el('out').classList.contains('hidden')) return;
+    state = fresh;
+    drawExports();
+    updateOutputCount();
+    outputRevision = revision;
+  } catch {
+    // A temporarily unavailable local server will be checked on the next visible tick.
+  } finally {
+    checkingOutputs = false;
+  }
+}
+function updateOutputCount() {
+  const native = typeof latestOutputs === 'function'
+    ? latestOutputs(state.exports || []).filter(e => !state.jobs[e.job]?.archived).length
+    : (state.exports || []).length;
+  el('exportCount').textContent = native + (state.delivered_outputs || []).length;
+}
 function drawExports(){
- const prior=el('exportSource').value;
- el('exportSource').innerHTML='<option value="">All source recordings</option>'+Object.values(state.jobs||{}).map(j=>`<option value="${j.id}">${esc(sourceName(j.id))} · Take ${j.take_number||1} · ${j.id.slice(0,6)}</option>`).join('');el('exportSource').value=prior;
- const filtered=state.exports.filter(e=>!prior||e.job===prior),allHistory=el('exportHistory').value==='all',shown=filtered.filter(e=>allHistory||latestFor(e.job)?.id===e.id).reverse();
- el('exportSummary').textContent=`${shown.length} ${allHistory?'versions':'latest cuts'} shown · ${filtered.length} versions kept`;
- el('batchDownload').href='/downloads/latest.zip?jobs='+encodeURIComponent([...new Set(shown.map(e=>e.job))].join(','));
- el('outputs').innerHTML=shown.map(e=>`<div class="exportrow"><div class="cut-badge">${cutVersion(e)}<small>${latestFor(e.job)?.id===e.id?'Latest':'Previous'}</small></div>${thumb(state.assets[e.job])}<div class="details"><div class="name">${esc(sourceName(e.job))} · Take ${state.jobs[e.job].take_number||1}</div><div class="detail">Rendered MP4 · ${time(e.duration)} · ${new Date(e.created*1000).toLocaleString()}<br>From ${esc(state.assets[e.job].name)} · source ${e.job.slice(0,8)} · SHA ${e.sha256.slice(0,10)}${state.jobs[e.job].collection?' · '+esc(state.jobs[e.job].collection):''}</div></div><div class="actions">${status({READY:'Approved',REVISE:'Needs revision'}[e.verdict]||'For review')}<button type="button" class="soft" data-hook-review="${e.id}">Hook 0–3s</button><button type="button" class="soft" data-review="${e.id}">Review ${cutVersion(e)}</button><button type="button" class="soft" data-posting="${e.id}">Bộ đăng bài</button><button type="button" class="soft" data-retakes="${e.id}">Kiểm take lặp</button><button type="button" class="textbtn" data-locate-source="${e.job}">Go to source</button>${!allHistory&&versionsFor(e.job).length>1?`<button type="button" class="textbtn" data-cut-history="${e.job}">${versionsFor(e.job).length} versions</button>`:''}</div></div>`).join('')||'<div class="outempty"><h2>No exports in this view</h2><p>Choose another source or render a new cut. Previous versions are kept.</p></div>';
+ queueMicrotask(drawDeliveredOutputs);
+ if (!state.exports) return;
+ const recordings = Object.values(state.jobs || {});
+ const projectSelect = el('exportProject');
+ const projectName = projectSelect.value;
+ const names = new Set([...(state.projects || []), ...recordings.map(j => j.collection).filter(Boolean)]);
+ projectSelect.innerHTML = '<option value="">All projects</option>' +
+   `<option data-unassigned="true" value="${unassignedKey(names)}">Unassigned</option>` +
+   [...names].sort().map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join('');
+ projectSelect.value = projectName;
+ if (projectSelect.selectedIndex < 0) projectSelect.selectedIndex = 0;
+ const withOutputs = recordingsWithOutputs();
+ const scoped = recordings.filter(job => !job.archived && withOutputs.has(job.id) &&
+   inCollection(job, 'exportProject'));
+ const jobIds = new Set(scoped.map(job => job.id));
+ const prior = jobIds.has(el('exportSource').value) ? el('exportSource').value : '';
+ el('exportSource').innerHTML='<option value="">All source recordings</option>'+scoped.map(j=>`<option value="${j.id}">${esc(sourceName(j.id))} · Take ${j.take_number||1} · ${j.id.slice(0,6)}</option>`).join('');el('exportSource').value=prior;
+ const profile=el('exportProfile').value;
+ const filtered=state.exports.filter(e=>jobIds.has(e.job)&&(!prior||e.job===prior)&&(!profile||outputProfile(e)===profile)),allHistory=el('exportHistory').value==='all';
+ const shown = (allHistory ? distinctOutputVersions(filtered) : latestOutputs(filtered)).reverse();
+ const historyCounts = new Map();
+ if (!allHistory) for (const entry of distinctOutputVersions(state.exports)) {
+   historyCounts.set(entry.job, (historyCounts.get(entry.job) || 0) + 1);
+ }
+ el('exportSummary').textContent=`${shown.length} ${allHistory?'versions':'latest cuts'} shown`;
+ el('batchDownload').classList.toggle('hidden', !shown.length);
+ el('batchDownload').href='/downloads/latest.zip?jobs='+encodeURIComponent([...new Set(shown.map(e=>e.job))].join(','))+(profile?'&profile='+encodeURIComponent(profile):'');
+ const pairs = (state.comparisons || []).filter(p => jobIds.has(p.job) &&
+   (!prior || p.job === prior) && (!profile || p.profile === profile));
+ const comparisons = pairs.map(pair => `<div class="exportrow">
+   ${thumb(state.assets[pair.job])}
+   <div class="details"><div class="name"><span class="cut-badge">A/B</span> ${esc(sourceName(pair.job))}</div>
+     <div class="detail">${esc(pair.profile)} · ${time(pair.duration)}</div></div>
+   <div class="actions"><button type="button" class="soft" data-compare-open="${pair.id}">Compare A/B</button></div>
+ </div>`).join('');
+ el('outputs').innerHTML=comparisons+shown.map(e=>`<div class="exportrow">${thumb(state.assets[e.job])}<div class="details"><div class="name"><span class="cut-badge">${cutVersion(e)}</span>${esc(sourceName(e.job))} · Take ${state.jobs[e.job].take_number||1}</div><div class="detail">Rendered MP4 · ${outputProfile(e)} · revision ${e.revision} · ${time(e.duration)} · ${new Date(e.created*1000).toLocaleString()}<br>From ${esc(state.assets[e.job].name)} · source ${e.job.slice(0,8)} · SHA ${e.sha256.slice(0,10)}${state.jobs[e.job].collection?' · '+esc(state.jobs[e.job].collection):''}</div></div><div class="actions">${status({READY:'Approved',REVISE:'Needs revision'}[e.verdict]||'For review')}<button type="button" class="soft" data-review="${e.id}">Review ${cutVersion(e)}</button>${state.assets[e.job]?.kind==="host"?'<button type="button" class="soft" data-inspect-source="'+esc(e.id)+'">So với bản gốc</button>':''}<button type="button" class="soft" data-posting="${e.id}">Bộ đăng bài</button><details class="thc-export-more"><summary>More</summary><div class="thc-button-row"><button type="button" class="soft" data-hook-review="${e.id}">Hook 0–3s</button><button type="button" class="soft" data-retakes="${e.id}">Kiểm take lặp</button><button type="button" class="textbtn" data-locate-source="${e.job}">Go to source</button>${!allHistory&&historyCounts.get(e.job)>1?`<button type="button" class="textbtn" data-cut-history="${e.job}">${historyCounts.get(e.job)} versions</button>`:''}</div></details></div></div>`).join('')||'<div class="outempty"><h2>No exports in this view</h2><p>Choose another source or render a new cut. Previous versions are kept.</p></div>';
 }
 async function manageSource(id){
  const info=await req('/api/source-info',{id}),j=state.jobs[id],latest=latestFor(id),family=j.source_family||id;
@@ -636,6 +1615,8 @@ async function refresh() {
   if(initial){try{const saved=JSON.parse(sessionStorage.getItem('cutroom-active-turn:'+state.data_folder)||'null');if(saved){const t=state.editing_conversations?.[saved.conversation]?.turns.find(t=>t.id===saved.turn&&t.status==='OPEN');if(t){activeConversationId=saved.conversation;activeEditorTurn=saved.turn;}}}catch{}}
   draw();
   el('editingTurnStatus').textContent=activeEditorTurn?'Editing request active · '+activeEditorTurn.slice(0,8):'Request history records your tools and changes; it does not approve a master.';
+  if (initial) openLinkedReview();
+  updatePlayheadProgress();
 }
 async function save() {
   if (!touched.size) return;
@@ -659,6 +1640,8 @@ async function upload(files, kind, parentSource='',role='') {
   if (importing) throw Error("Wait for the current import to finish.");
   if (!allowChange()) return;
   importing = true;
+  const projectFilter = el('sourceCollection');
+  const collection = projectFilter.selectedOptions[0]?.dataset.unassigned === 'true' ? '' : projectFilter.value;
   const ids = [],
     errors = [];
   el("importState").classList.remove("hidden");
@@ -668,11 +1651,16 @@ async function upload(files, kind, parentSource='',role='') {
         "Importing " + (i + 1) + " of " + files.length + " · " + f.name;
       try {
         const res = await req(
-          "/api/import?kind=" + kind + "&name=" + encodeURIComponent(f.name)+(kind==='host'?'&collection='+encodeURIComponent(el('sourceCollection').value)+(parentSource?'&parent_source='+encodeURIComponent(parentSource):''):'')+(role?'&role='+encodeURIComponent(role)+'&owners='+encodeURIComponent(selectedIds().join(',')):''),
+          "/api/import?kind=" + kind + "&name=" + encodeURIComponent(f.name)+(kind==='host'?'&collection='+encodeURIComponent(collection)+(parentSource?'&parent_source='+encodeURIComponent(parentSource):''):'')+(role?'&role='+encodeURIComponent(role)+'&owners='+encodeURIComponent(selectedIds().join(',')):''),
           f,
           true,
         );
-        ids.push(res.id);
+        if (res.duplicate) {
+          errors.push('Bỏ qua video trùng “' + f.name + '”. Đã có “' + res.name + '”.');
+        } else {
+          ids.push(res.id);
+          if (res.name && res.name !== f.name) errors.push('Đã nhập “' + f.name + '” thành “' + res.name + '”.');
+        }
       } catch (e) {
         errors.push(f.name + ": " + e.message);
       }
@@ -733,6 +1721,10 @@ document.addEventListener(
   guard(async (e) => {
     const b = e.target.closest("button,input,[data-row],a");
     if (!b) return;
+    if (b.dataset.auditionMode) {
+      selectAudition(b);
+      return;
+    }
     if(b.id==='componentInventory'){const c=await req('/api/components');dialog('Component inventory',`<p>${c.specified} specified · ${c.render_tested} render-tested · ${c.editorially_approved} editorially approved for delivery.</p><p>Render tests do not replace reviewing this episode’s exact master.</p>${c.components.map(r=>`<p><strong>${r.id} · ${esc(r.name)}</strong><br><small>v${esc(r.version)} · ${r.render_tested?'Render-tested variant':'Specified / separate validation needed'} · ${esc(r.limitation)}<br>Renderer: ${esc(r.renderer||'Unavailable')} · ${esc(r.kind)}<br>Parameters: ${esc(r.parameters.join(', ')||'None declared')}<br>Requires: ${esc(r.requirements.join('; '))}<br>${esc(r.validation)}</small></p>`).join('')}`);return;}
     if(b.id==='importGenerative'){dialog('Import generative run',`<p>Compact ZIP: one completed provenance receipt, adapter and matching MP4 previews. This does not activate an edit-selector adapter or approve the video.</p><label>Private Kaggle kernel · optional, required for new prompts<input id="generativeKernel" placeholder="owner/kernel-slug/version"></label><button type="button" id="chooseGenerativeZip" class="primary">Choose result ZIP</button>`);return;}
     if(b.id==='chooseGenerativeZip'){el('generativePackageInput').click();return;}
@@ -745,8 +1737,20 @@ document.addEventListener(
     if(b.dataset.manageSource){await manageSource(b.dataset.manageSource);return;}
     if(b.dataset.saveSource){await req('/api/source-organize',{id:b.dataset.saveSource,label:el('sourceLabel').value,collection:el('sourceProject').value});el('modal').close();versionKey='';await refresh();return;}
     if(b.dataset.archiveSource){const id=b.dataset.archiveSource,restore=state.jobs[id].archived;await req('/api/source-organize',{id,archived:!restore});selected.delete(id);el('modal').close();if(restore)el('sourceVisibility').value='active';await refresh();notify(restore?'Source restored.':'Source archived. Original files and exports were kept.');return;}
-    if(b.dataset.sourceCuts||b.dataset.cutHistory){const id=b.dataset.sourceCuts||b.dataset.cutHistory;el('modal').close();el('exportSource').value=id;el('exportHistory').value=b.dataset.cutHistory?'all':'latest';tab('exports');drawExports();return;}
-    if(b.dataset.locateSource){el('sourceSearch').value='';el('sourceCollection').value='';el('sourceVisibility').value=state.jobs[b.dataset.locateSource].archived?'archived':'active';tab('workspace');changeSelection([b.dataset.locateSource]);return;}
+    if (b.dataset.compareOpen) {
+      const pair = state.comparisons.find(item => item.id === b.dataset.compareOpen);
+      if (pair) openComparison(pair);
+      return;
+    }
+    if (b.dataset.compareArm) {
+      await switchComparison(b.dataset.compareArm);
+      return;
+    }
+    if(b.dataset.sourceCuts||b.dataset.cutHistory){const id=b.dataset.sourceCuts||b.dataset.cutHistory;el('modal').close();selectCollection(el('exportProject'), state.jobs[id]?.collection || '');drawExports();el('exportSource').value=id;el('exportProfile').value='';el('exportHistory').value=b.dataset.cutHistory?'all':'latest';tab('exports');drawExports();return;}
+    if (b.dataset.locateSource) {
+      document.dispatchEvent(new CustomEvent('thc:locate-source', {detail:{id:b.dataset.locateSource}}));
+      return;
+    }
     if(b.dataset.newTake){pendingTakeParent=b.dataset.newTake;el('hostInput').multiple=false;el('hostInput').click();el('modal').close();notify('New take keeps the original and prior cuts. Add this take’s own script and timing.');return;}
     if(b.dataset.reveal){await req('/api/reveal',{kind:b.dataset.reveal,id:b.dataset.localId});return;}
     if(b.id==='makeFirstCut'){
@@ -754,7 +1758,7 @@ document.addEventListener(
       dialog('Make first cut',`<p>Use the real recorded voice. Prepared scripts, B-roll and style references are optional. Ambiguous takes remain for review. Unchanged fields keep each recording’s own choices.</p><label>Your niche · optional<input id="creatorNiche" maxlength="500" data-original="${esc(niche)}" value="${esc(niche)}" placeholder="e.g. retail, hospitality, WordPress tutorials…"></label><label>Story recipe<select id="creatorFormat" data-original="${esc(format)}">${[...(mixedFormat?[['','Keep each recording’s recipe']]:[]),['auto','Choose from available evidence'],['result-first','Result first'],['mistake-fix','Mistake → fix'],['before-after','Before / after'],['a-b','Two options'],['myth-check','Check a belief'],['checklist','Checklist'],['viewer-question','Answer a viewer'],['challenge','Challenge'],['teardown','Teardown'],['mini-case','Mini case']].map(([id,label])=>`<option value="${id}" ${format===id?'selected':''}>${label}</option>`).join('')}</select></label><p>A recipe requiring missing proof keeps the presenter and names the pickup. Visual style stays independent.</p><button id="startFirstCut" class="primary" type="button">Make reviewable cut</button>`);return;
     }
     if(b.id==='startFirstCut'){
-      b.disabled=true;try{const r=await firstCut(selectedIds(),el('creatorNiche').value===el('creatorNiche').dataset.original?undefined:el('creatorNiche').value,el('creatorFormat').value===el('creatorFormat').dataset.original?undefined:el('creatorFormat').value);
+      b.disabled=true;try{const r=await firstCut(selectedIds(),el('creatorNiche').value===el('creatorNiche').dataset.original?undefined:el('creatorNiche').value,el('creatorFormat').value===el('creatorFormat').dataset.original?undefined:el('creatorFormat').value,el('outputProfile').value);
        if(r.setup_required){dialog('Local captions · first use',`<p>${esc(r.speech_setup.download)}</p><p>Destination: ${esc(r.speech_setup.destination)}</p><p>Only model/dependency files are downloaded. Your recording stays local. Future runs use the cache offline.</p><button type="button" id="setupLocalCaptions" class="primary">Download local captions</button><button type="button" id="attachCreatorScript" class="soft">Use a prepared TXT / SRT instead</button>`);}
        else{el('modal').close();versionKey='';await refresh();notify(`First cut queued: ${r.queued}. Uncertain words and proof stay pending.`);}
       }finally{b.disabled=false;}return;
@@ -785,7 +1789,9 @@ document.addEventListener(
     if(b.id==='generateArtifacts'){await save();dialog('Generate intro & demos',`<p>Use each recording’s own script. A script alone does not prove these words were recorded.</p><label>Animation planner<select id="animationMode"><option value="">Current native rules</option><option value="rules">Editable scene specs · rules baseline</option><option value="base_rag">Base model + frozen train-only RAG · local runtime required</option><option value="fine_tuned">Fine-tuned spec adapter + same RAG · experimental</option></select></label>${selectedIds().length===1?'<label>Intro promise · optional<input id="introHeadline" maxlength="140" placeholder="What will this episode help the viewer do?"></label><small>Visual headline for this recording only. Keep it supported by the script/brief; recorded voice and captions stay unchanged.</small>':'<p>Set an intro promise on each recording separately.</p>'}<label>Intro layout<select id="introLayout" disabled><option value="full">Full screen · existing default</option><option value="host">Keep presenter · headline above face</option></select></label><small>Choose an editable scene planner to set the intro layout. Existing scenes stay unchanged until you replace them.</small><label>Animation style<select id="animationStyle"><option value="balanced">Balanced · clear explanation</option><option value="maverick_fast">Maverick · fast emphasis</option></select></label><label><input type="checkbox" id="useReferenceObservations" checked> Guide new proposals with observations from the selected reference</label><label><input type="checkbox" id="sceneSpokenConfirmed"> I have checked that the script matches the recorded words.</label>${sourceObservationFields()}${designFields()}${selectedIds().length===1?evidenceFields(null):'<p>For a batch, proof remains unassigned until you attach it to the intended scene. Shared pacing is preserved.</p>'}<button type="button" class="primary" id="confirmGenerateArtifacts">Generate storyboard & previews</button>`);return;}
     if(b.id==='confirmGenerateArtifacts'){b.disabled=true;b.textContent='Generating original scenes…';try{await req('/api/artifacts/generate',{ids:selectedIds(),evidence:readSceneEvidence(),spoken_confirmed:el('sceneSpokenConfirmed').checked,design:readSceneDesign(),animation_mode:el('animationMode').value||null,animation_style:el('animationStyle').value,intro_layout:el('introLayout').value,observations:readSourceObservations(),reference_guidance:el('useReferenceObservations').checked,intro_headline:el('introHeadline')?.value||null});el('modal').close();versionKey='';await refresh();showPanel('script');notify('Storyboard and independent scene previews created. Review the original quote and any pickups.');}finally{b.disabled=false;}return;}
     if(b.id==='benchmarkExports'){
-      const source=el('exportSource').value,available=state.exports.filter(e=>!source||e.job===source);
+      const source = el('exportSource').value;
+      const available = distinctOutputVersions(state.exports).filter(e => (!source || e.job === source) &&
+        state.jobs[e.job] && !state.jobs[e.job].archived && inCollection(state.jobs[e.job], 'exportProject'));
       dialog('Benchmark full edited videos',`<p>Choose complete exports from the same episode for controlled comparisons. This does not approve delivery. Every master is decoded and measured; human viewing/listening remains pending.</p><fieldset><legend>Exports · previous cuts remain intact</legend>${available.slice(-12).map(e=>`<label><input type="checkbox" data-benchmark-export="${e.id}" ${e.id===available.at(-1)?.id?'checked':''}>${esc(sourceName(e.job))} · ${cutVersion(e)} · ${time(e.duration)}</label>`).join('')}</fieldset><fieldset><legend>Style references · optional</legend>${refs().map(a=>`<label><input type="checkbox" data-benchmark-ref="${a.id}">${esc(a.name)}</label>`).join('')||'<p>No style references imported.</p>'}</fieldset>${benchmarkQuizFields(available.slice(-12))}<button id="createBenchmark" type="button" class="primary">Measure full videos & create blind review</button>`);return;
     }
     if(b.id==='createBenchmark'){
@@ -853,7 +1859,45 @@ document.addEventListener(
     if(b.dataset.hookReview){const e=state.exports.find(x=>x.id===b.dataset.hookReview);dialog('Hook · first exported 3 seconds',`<video id="hookPlayer" controls playsinline style="width:360px;max-width:100%" src="/exports/${e.id}/hook"></video><p>Watch once at 1×. Titles and silence count. What do you expect this episode to show?</p><label>Actual viewer<input id="hookReviewer"></label><label>Your expectation<textarea id="hookAnswer"></textarea></label><label><input id="hookFirst" type="checkbox"> I have not watched the body in this review and am answering now.</label><button class="primary" data-save-hook="${e.id}">Record answer, then watch body</button>`);return;}
     if(b.dataset.saveHook){const e=state.exports.find(x=>x.id===b.dataset.saveHook),v=el('hookPlayer');const r=await req('/api/hook-response',{id:e.id,sha256:e.sha256,reviewer:el('hookReviewer').value,answer:el('hookAnswer').value,speed:v.playbackRate,width_px:Math.round(v.getBoundingClientRect().width),before_body_attested:el('hookFirst').checked});dialog('Find the payoff',`<p>Recorded expectation: ${esc(r.response.answer)}</p><video controls playsinline style="width:360px;max-width:100%" src="${r.body_url}"></video><label>Payoff time (seconds)<input id="hookPayoff" type="number" min="0" step="any"></label><label>What visibly delivers the promise?<textarea id="hookPayoffEvidence"></textarea></label><button class="primary" data-save-payoff="${r.response.id}">Save payoff observation</button>`);return;}
     if(b.dataset.savePayoff){await req('/api/hook-payoff',{response:b.dataset.savePayoff,time:Number(el('hookPayoff').value),evidence:el('hookPayoffEvidence').value});el('modal').close();await refresh();notify('Hook and payoff observations saved; full QC remains separate.');return;}
-    if(b.dataset.feedbackNote){const e=state.exports.find(x=>x.id===b.dataset.feedbackNote);b.disabled=true;try{const r=await sendFeedback(e,el('reviewNote').value,{kind:'note'});el('modal').close();await refresh();notify('Feedback saved · '+r.note_id.slice(0,8));}finally{b.disabled=false;}return;}
+    if (['markElement', 'savePin'].includes(b.id) || b.dataset.showPin || b.dataset.promotePin || b.dataset.styleTime !== undefined) {
+      await handleAnnotationButton(b);
+      return;
+    }
+    if (b.dataset.playheadStart) {
+      if (el('playheadForm').pendingCut) return;
+      return beginPlayhead(state.exports.find(entry => entry.id === b.dataset.eid),
+                           b.dataset.playheadStart === 'suggest');
+    }
+    if (b.id === 'applyPlayhead') return submitPlayhead(el('playheadForm'));
+    if (b.id === 'openPlayheadCut') {
+      const at = el('playheadForm').selection.at;
+      review(b.dataset.export);
+      seekReviewMoment(at);
+      return;
+    }
+    if (b.dataset.feedbackNote) {
+      const entry = state.exports.find(x => x.id===b.dataset.feedbackNote);
+      const gateNotes = Object.fromEntries(all('[data-qc-note]')
+        .filter(input => input.value.trim())
+        .map(input => [input.dataset.qcNote,input.value.trim()]));
+      const supportsDraft = state.capabilities?.review_drafts;
+      if (!supportsDraft && Object.keys(gateNotes).length) {
+        throw Error('Restart Cutroom to save structured review observations.');
+      }
+      const action = supportsDraft
+        ? {kind:'review_draft',reviewer:el('reviewerName').value.trim(),gate_notes:gateNotes}
+        : {kind:'note'};
+      b.disabled = true;
+      try {
+        await sendFeedback(entry,el('reviewNote').value.trim(),action);
+        el('modal').close();
+        await refresh();
+        notify(supportsDraft?'Review draft saved. Export status unchanged.':'Feedback saved.');
+      } finally {
+        b.disabled = false;
+      }
+      return;
+    }
     if(b.id==='editStyleLocks'){
       if(selectedIds().length!==1)throw Error('Choose one recording whose style you want to lock.');await save();const j=state.jobs[selectedIds()[0]],locks=j.style_locks||{};
       dialog('Select style fields',`<p>Locks preserve these values. Scripts, cues, footage, scenes and approval remain episode-specific.</p>${transferableStyle.map(k=>`<label><input type="checkbox" data-style-lock="${k}" ${k in locks?'checked':''}> ${esc(k.replaceAll('_',' '))} · ${esc(j.settings[k])}</label>`).join('')}<button class="primary" data-save-style-locks="${j.id}">Save selected locks</button><p>Optional targets; existing manual style overrides remain.</p>${Object.values(state.jobs).filter(t=>t.id!==j.id).map(t=>`<label><input type="checkbox" data-style-target="${t.id}"> ${esc(state.assets[t.id].name)}</label>`).join('')}<button class="soft" data-transfer-style="${j.id}">Transfer saved locks</button>`);return;
@@ -862,9 +1906,15 @@ document.addEventListener(
     if(b.dataset.transferStyle){const targets=all('[data-style-target]:checked').map(x=>x.dataset.styleTarget);if(!targets.length)throw Error('Choose target recordings.');const r=await req('/api/style-transfer',{source:b.dataset.transferStyle,targets});el('modal').close();await refresh();notify('Style transferred; '+r.reduce((n,x)=>n+x.manual_overrides_preserved.length,0)+' manual overrides preserved.');return;}
     if (b.dataset.verdict) {
       const e = state.exports.find((x) => x.id === b.dataset.eid);
-      const checks = Object.fromEntries(
-        all("[data-gate]").map((x) => [x.dataset.gate, x.checked]),
-      );
+      const attestation = el('explicitAttestation');
+      const confirmed = Boolean(attestation?.checked);
+      if (b.dataset.verdict === 'READY' && !confirmed) {
+        attestation.closest('details').open = true;
+        attestation.focus();
+        throw Error('Confirm the review observations before approving.');
+      }
+      const checks = {watched: confirmed, content: confirmed, captions: confirmed, audio: confirmed};
+      const player = el('masterReviewPlayer');
       await req("/api/review", {
         id: e.id,
         sha256: e.sha256,
@@ -875,7 +1925,7 @@ document.addEventListener(
         gate_notes:Object.fromEntries(all('[data-qc-note]').map(x=>[x.dataset.qcNote,x.value])),
         sync_observations:all('[data-sync-time]').filter(x=>x.value!=='').map(x=>({time:Number(x.dataset.syncTime),offset_frames:Number(x.value)})),
         cue_observations:all('[data-cue-offset]').filter(x=>x.value!==''&&all('[data-cue-reviewed]').find(c=>c.dataset.cueReviewed===x.dataset.cueOffset)?.checked).map(x=>({id:x.dataset.cueOffset,offset_frames:Number(x.value),stem_checked:true,final_mix_checked:true})),
-        attestation:el('explicitAttestation')?.checked?{run_id:e.id,sha256:e.sha256,reviewer:el('reviewerName').value,decision:b.dataset.verdict,full_watch:checks.watched===true,full_listen:checks.audio===true,speed:1,width_px:360,watched_ranges:[[0,e.duration]],listened_ranges:[[0,e.duration]]}:null,
+        attestation:el('explicitAttestation')?.checked?{run_id:e.id,sha256:e.sha256,reviewer:el('reviewerName').value,decision:b.dataset.verdict,full_watch:checks.watched===true,full_listen:checks.audio===true,speed:player.playbackRate,width_px:Math.round(player.getBoundingClientRect().width),watched_ranges:[[0,e.duration]],listened_ranges:[[0,e.duration]]}:null,
       });
       el("modal").close();
       await refresh();
@@ -883,7 +1933,13 @@ document.addEventListener(
       return;
     }
     if (b.dataset.tab) {
+      if (b.dataset.tab === 'exports') {
+        el('exportHistory').value = 'latest';
+        el('exportProject').value = '';
+        el('exportSource').value = '';
+      }
       tab(b.dataset.tab);
+      if (b.dataset.tab === 'exports') drawExports();
       return;
     }
     if (b.dataset.panel) {
@@ -892,6 +1948,11 @@ document.addEventListener(
     }
     if (b.dataset.play) {
       playsource(b.dataset.play);
+      return;
+    }
+    if (b.dataset.inspectSource) {
+      const item = state.exports.find(entry => entry.id === b.dataset.inspectSource);
+      if (item) openSourceComparison(item.job, '/exports/' + encodeURIComponent(item.id) + '/mp4', cutVersion(item), false);
       return;
     }
     if (b.dataset.review) {
@@ -911,11 +1972,9 @@ document.addEventListener(
     const row = b.closest("[data-row]");
     if (row) {
       const id = row.dataset.row;
-      if (b.tagName === "INPUT") {
-        const a = new Set(selected);
-        a.has(id) ? a.delete(id) : a.add(id);
-        changeSelection([...a]);
-      } else changeSelection([id]);
+      if (b.matches('.clip-name')) {
+        playsource(id);
+      }
       return;
     }
     switch (b.id) {
@@ -977,8 +2036,8 @@ document.addEventListener(
         waiting = true;
         try {
           await save();
-          const readyIds=selectedIds().filter(k=>!state.jobs[k].archived&&!locked(state.jobs[k])&&state.jobs[k].status!=="Failed"&&state.jobs[k].settings.script.trim()&&!state.jobs[k].script_issue);
-          const r = await req("/api/queue", { ids: readyIds,request_id:crypto.randomUUID() });
+          const readyIds=selectedIds().filter(k=>!state.jobs[k].archived&&!locked(state.jobs[k])&&state.jobs[k].settings.script.trim()&&!state.jobs[k].script_issue);
+          const r = await req("/api/queue", { ids: readyIds, profiles:el('outputProfile').value, request_id:crypto.randomUUID() });
           await refresh();
           notify(
             "Queued " +
@@ -1022,6 +2081,13 @@ el("form").addEventListener(
 );
 el("form").addEventListener("input", (e) => {
   if(e.target.dataset.pipCrop!==undefined){const i=Number(e.target.closest('[data-insert]').dataset.insert);inserts[i].pip_crop??=[.5,.38,1];inserts[i].pip_crop[Number(e.target.dataset.pipCrop)]=Number(e.target.value);setDirty('inserts');return;}
+  if(e.target.hasAttribute('data-wide-crop')){
+    const i=Number(e.target.closest('[data-insert]').dataset.insert),value=e.target.value.trim();
+    if(!value){delete inserts[i].landscape_crop;setDirty('inserts');return;}
+    const parts=value.split(',').map(v=>v.trim());
+    if(parts.length!==4 || parts.some(x=>!/^\d+$/.test(x))){notify('Enter four integer source pixels: width, height, x, y.');return;}
+    inserts[i].landscape_crop=parts.map(Number);setDirty('inserts');return;
+  }
   if(e.target.dataset.anchorArray){const i=Number(e.target.closest('[data-insert]').dataset.insert),key=e.target.dataset.anchorArray,index=Number(e.target.dataset.coordinate);inserts[i].anchors??={};if(key==='crop'){inserts[i].crop??=[1280,800,0,0];inserts[i].crop[index]=Number(e.target.value);}else{inserts[i].anchors[key]??=key==='contact_point_source'?[0,0]:[0,0,100,60];inserts[i].anchors[key][index]=Number(e.target.value);}setDirty('inserts');return;}
   if(e.target.dataset.eventField||e.target.dataset.soundField||e.target.dataset.eventRoi!=null){const index=Number(e.target.closest('[data-event]').dataset.event),event=manualEvents[index],field=e.target.dataset.eventField,sound=e.target.dataset.soundField;
     if(field==='at'){event.anchor.timeline_source_pts=Number(e.target.value);}else if(field)event[field]=field==='hold_frames'?Number(e.target.value):e.target.value;
@@ -1114,11 +2180,21 @@ const poll = setInterval(async () => {
     polling = false;
   }
 }, 1600);
+setInterval(refreshIdleOutputs, 8000);
+document.addEventListener('visibilitychange', refreshIdleOutputs);
+window.addEventListener('focus', refreshIdleOutputs);
 guard(refresh)();
-document.addEventListener('change',e=>{if(e.target.id==='audioAudition'&&e.target.value){el('dialogBody').querySelector('video')?.pause();el('auditionPlayer').src=`/exports/${e.target.dataset.export}/audition-${e.target.value}`;}});
-const libraryValues={sourceSearch:'',sourceCollection:'',sourceVisibility:'active'};
+document.addEventListener('play', event => {
+  if (event.target.id === 'masterReviewPlayer') el('auditionPlayer')?.pause();
+  if (event.target.id === 'auditionPlayer') el('masterReviewPlayer')?.pause();
+}, true);
+el('modal').addEventListener('close', () => {
+  el('auditionPlayer')?.pause();
+  el('comparisonPlayer')?.querySelectorAll('video').forEach(player => player.pause());
+});
+const libraryValues={sourceSearch:'',sourceStatus:'',sourceCollection:'',sourceVisibility:'active'};
 for(const id of Object.keys(libraryValues))el(id).addEventListener(id==='sourceSearch'?'input':'change',()=>{if(!allowChange()){el(id).value=libraryValues[id];return;}libraryValues[id]=el(id).value;touched.clear();selected.clear();versionKey='';draw();});
-for(const id of ['exportSource','exportHistory'])el(id).addEventListener('change',drawExports);
+for(const id of ['exportProject','exportSource','exportHistory','exportProfile'])el(id).addEventListener('change',drawExports);
 for(const [id,role] of [['brollInput','broll'],['styleReferenceInput','style_reference']])el(id).addEventListener('change',guard(async e=>{const files=[...e.target.files];e.target.value='';await upload(files,'reference','',role);}));
 el('creatorScriptInput').addEventListener('change',guard(async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(selectedIds().length!==1)throw Error('Choose one recording for this script.');const bytes=new Uint8Array(await f.arrayBuffer()),encoding=bytes[0]===255&&bytes[1]===254?'utf-16le':'utf-8',text=new TextDecoder(encoding).decode(bytes).replace(/^\uFEFF/,'');await req('/api/update',{ids:selectedIds(),changes:{script:text}});el('modal').close();versionKey='';await refresh();notify('Prepared script attached to this recording. Actual speech remains authoritative.');}));
 el('generativePackageInput').addEventListener('change',guard(async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;const kernel=el('generativeKernel')?.value||'';await req('/api/generative-package?kernel='+encodeURIComponent(kernel),file,true);el('modal').close();await refresh();notify('Generative result imported; no production approval or planner activation implied.');}));
@@ -1129,133 +2205,6 @@ document.addEventListener('change',e=>{if(e.target.id==='animationMode'){const s
 document.addEventListener('change',e=>{const id=e.target.dataset.motionStateCustom;if(id!==undefined)all(`[data-motion-state-rect="${id}"]`).forEach(x=>x.disabled=!e.target.checked);});
 
 document.addEventListener('input',e=>{if(e.target.dataset.observedFace!==undefined){const values=all('[data-observed-face]').map(x=>Number(x.value));if(values.every(Number.isFinite))['x','y','width','height'].forEach((k,i)=>el('observedFaceBox').setAttribute(k,values[i]));}});
-// Creator workspace: presentation over the existing, versioned Cutroom handlers.
-(() => {
-  const root = document.createElement('section'); root.id = 'creatorRoom';
-  const layout = document.querySelector('#work .layout');
-  const advanced = document.createElement('details'); advanced.className='creator-advanced';
-  advanced.innerHTML='<summary>Batch workflow & advanced editing</summary>';
-  layout.before(root, advanced); advanced.append(layout);
-  document.querySelector('#work .sectionhead h1').textContent='Your cut';
-  document.querySelector('#work .sectionhead p').textContent='Bring your recording. Make a first cut, then make it yours.';
-  const cutForPassage=id=>Boolean(latestFor(id)&&state.jobs[id]?.passage_revision===state.jobs[id]?.revision);
-  const originalDraw=draw; let signature='', chosenBeat=-1, captionDraft=null, shotDraft=null; const roomProjects=new Map(), nicheDrafts=new Map();
-  draw=function(){originalDraw(); renderRoom();};
-  const format=t=>time(Math.max(0,Number(t)||0));
-  function editTime(t, keep){let offset=0; for(const [a,b] of keep||[]){if(t>=a&&t<b)return offset+t-a; offset+=b-a;} return null;}
-  function selectedBeat(job,index){
-    const cut=latestFor(job.id),project=cut&&roomProjects.get(cut.id);
-    return project?.beats?.[index];
-  }
-  function selectBeat(index){
-    chosenBeat=index;
-    root.querySelectorAll('.room-beat.selected').forEach(x=>{x.classList.remove('selected');x.querySelector('.beat-actions')?.remove();});
-    const button=root.querySelector(`[data-room-beat="${index}"]`), row=button?.closest('.room-beat');
-    if(!row)return;
-    row.classList.add('selected');
-    root.querySelectorAll('.timeline-clip').forEach(x=>x.classList.toggle('selected',x.dataset.roomBeat===String(index)));
-    row.insertAdjacentHTML('beforeend','<div class="beat-actions"><button type="button" class="soft" data-room-correct="'+index+'">Correct caption</button><button type="button" class="textbtn" data-room-shot="'+index+'">Replace shot</button><button type="button" class="textbtn" data-room-restore>Restore entire take</button><button type="button" class="textbtn" data-room-scenes>Scene plan & style board</button></div>');
-  }
-  function renderRoom(force=false){
-    if(!state.jobs)return;
-    const ids=selectedIds(), id=ids.length===1?ids[0]:null, j=id&&state.jobs[id], a=id&&state.assets[id], cut=id&&latestFor(id);
-    const key=JSON.stringify([ids,Object.values(state.jobs).map(x=>[x.id,x.revision,x.status,x.stage,x.latest]),Object.values(state.assets).map(x=>[x.id,x.source_role,x.owner_jobs]),state.speech_setup?.status]);
-    if(!force&&key===signature)return; signature=key;
-    const names=Object.values(state.jobs).filter(x=>!x.archived).map(x=>`<option value="${esc(x.id)}" ${id===x.id?'selected':''}>${esc(sourceName(x.id))} · ${esc(x.status)}</option>`).join('');
-    const own=id?refs().filter(x=>(x.owner_jobs||[]).includes(id)):[];
-    const roleList=role=>own.filter(x=>x.source_role===role).map(x=>`<li class="room-media-item">${thumb(x)}<span><strong>${esc(x.name)}</strong><small>${role==='broll'?'Can be placed in cut':'Style only · stays off screen'}</small></span>${role==='broll'?`<button type="button" class="textbtn" data-room-assign="${esc(x.id)}">Assign</button>`:''}</li>`).join('')||'<li class="room-media-empty">None added</li>';
-    if(cut&&!roomProjects.has(cut.id)){
-      roomProjects.set(cut.id,null);
-      fetch(`/api/creator/editor?id=${encodeURIComponent(id)}&export=${encodeURIComponent(cut.id)}`).then(r=>{if(!r.ok)throw Error('Project unavailable');return r.json();}).then(project=>{roomProjects.set(cut.id,project);signature='';renderRoom();}).catch(()=>{roomProjects.set(cut.id,false);signature='';renderRoom();});
-    }
-    const project=cut&&roomProjects.get(cut.id), plan=project?.plan;
-    const stale=cut&&cut.revision!==j.revision, beats=project?.beats||[], canMap=Boolean(cut&&!stale&&project?.editable&&!locked(j));
-
-    const proof=(j?.settings?.inserts||[]).find(q=>state.assets[q.asset]?.source_role==='broll' && q.anchors?.result!=null && Number(q.offset||0)+Number(q.duration||0)-Number(q.anchors.result)>=2);
-    const stage=j?.stage && j.status!=='Draft'?`<p class="room-stage" role="status"><strong>${esc(j.status)}</strong> · ${esc(j.stage)}${j.status==='Failed'?' · Check the recording or script, correct the problem, then make the cut again.':''}</p>`:'';
-    let review='';
-    if(cut){
-      const issues=j.creator?.uncertain||[];
-      const rows=beats.map((b,i)=>{const t=b.segments?.[0]?.edit_start??null, shot=(project?.settings?.inserts||j.settings.inserts||[]).find(q=>q.at<=b.source_start&&q.at+q.duration>b.source_start), picture=shot?state.assets[shot.asset]?.name:'Presenter';
-        const caption=(plan?.captions||[]).flat().filter(w=>w[0]>=b.source_start-.05&&w[1]<=b.source_end+.05).map(w=>w[2]).join(' ');
-        return `<div class="room-beat ${i===chosenBeat?'selected':''}"><button type="button" data-room-beat="${i}" ${!canMap||t===null?'disabled':''}><span class="room-time">${t===null?'Removed':format(t)}</span><span><strong>${esc(b.quote)}</strong><small>${caption?`Caption in ${cutVersion(cut)}: ${esc(caption)}<br>`:''}Planned picture: ${esc(picture||'Assigned footage')} · check the player · source ${format(b.source_start)}</small></span></button>${i===0&&proof&&canMap?`<button type="button" class="soft" data-audition-openings="${id}">Compare openings</button>`:''}${i===chosenBeat&&canMap?`<div class="beat-actions"><button type="button" class="soft" data-room-correct="${i}">Correct caption</button><button type="button" class="textbtn" data-room-shot="${i}">Replace shot</button><button type="button" class="textbtn" data-room-restore>Restore entire take</button><button type="button" class="textbtn" data-room-scenes>Scene plan & style board</button></div>`:''}</div>`;}).join('');
-      review=`<div class="room-review"><section class="room-player"><div class="room-player-head"><div><span class="eyebrow">${stale?'Previous edited cut':'Edited cut'} · ${cutVersion(cut)}</span><h2>${esc(sourceName(id))}</h2></div><button type="button" class="textbtn" data-room-original>Watch original</button></div><video id="roomVideo" controls playsinline aria-label="Edited cut ${cutVersion(cut)}" src="/exports/${cut.id}/mp4"></video><p>${stale?'Your edits have changed since this cut. Make a new cut and review that version.':`This is ${cutVersion(cut)} of your edited video.`}</p><div class="room-buttons"><button type="button" class="primary" data-room-review="${cut.id}">Review & export ${cutVersion(cut)}</button><a class="soft" href="/exports/${cut.id}/mp4?download=1" download>Download video</a></div></section><section class="room-story"><div class="room-story-head"><div><span class="eyebrow">STORYBOARD</span><h2>Listen through the words</h2></div>${issues.length===3&&canMap?'<button class="soft" type="button" data-room-issues>Check 3 moments</button>':''}</div>${stale?'<p class="room-note">These spoken phrases are from the earlier cut. Make a new cut before seeking.</p>':''}${project===false?'<p class="room-note" role="alert">Saved cut could not be loaded. Editing is disabled.</p><button type="button" class="soft" data-room-retry>Retry loading cut</button>':rows||'<p class="room-note">Loading saved passages, or no timed captions available. Use advanced editing for untimed scripts.</p>'}</section></div>`;
-    }
-    root.innerHTML=`<div class="room-top"><div><span class="eyebrow">CUTROOM / ${cut?'REVIEW':'IMPORT'}</span><h2>${cut?(stale?'Your previous cut':'Your cut is ready to watch'):'Start with your recording'}</h2><p>${cut?'Watch the edited cut beside the words. Choose a phrase to hear it in context.':'Add a recording, then add any helpful material before making your first cut.'}</p></div>${names?`<label class="room-select">Recording<select id="roomRecording"><option value="">Choose a recording</option>${names}</select></label>`:''}</div>
-    ${!names?'<div class="room-drop" aria-label="Add recording"><strong>Drop your recording here</strong><span>or choose one or more video files</span><button type="button" class="primary" data-room-add>Add recording</button></div>':!id?'<p class="room-note">Choose one recording above, or open Batch workflow to select several.</p>':`<div class="room-recording">${thumb(a)}<div><strong>${esc(a.name)}</strong><small>Original recording · ${format(a.duration)} · ${esc(j.status)}</small></div><button type="button" class="textbtn" data-room-original>Watch original</button></div>${stage}<div class="room-inputs"><div><span class="eyebrow">OPTIONAL INPUTS · ${esc(sourceName(id))}</span><p>Footage to include is available for this recording; choose where to place it. A style reference guides pacing and style and will not appear by itself.</p></div><div class="room-input-grid"><section><h3>Script</h3><p>${j.settings.script.trim()?'Attached to this recording':'Optional · captions can be made locally'}</p><button type="button" class="soft" data-room-script>Add script</button></section><section><h3>Footage to include</h3><ul>${roleList('broll')}</ul><button type="button" class="soft" data-room-broll>Add footage</button></section><section><h3>Style reference</h3><ul>${roleList('style_reference')}</ul><button type="button" class="soft" data-room-style>Add reference</button></section><section><h3>Niche</h3><label for="roomNiche">Who is this for?</label><input id="roomNiche" maxlength="500" value="${esc(nicheDrafts.has(id)?nicheDrafts.get(id):j.settings.niche||'')}" placeholder="e.g. fitness creators"></section></div></div><div class="room-start"><span>${cut?(stale?'Changes need a new cut before review.':'You are viewing the latest cut.'):'Your original stays intact.'}</span><button type="button" class="primary" data-room-start ${locked(j)?'disabled':''}>${cut?'Make updated cut':'Make first cut'}</button></div>${review}`}`;
-    if(id)root.insertAdjacentHTML('beforeend','<button type="button" class="soft" data-room-scenes>Scene plan & style board</button>');
-    if(cut){
-      root.classList.add('room-has-cut');
-      const editor=document.createElement('div');editor.className='room-editor';
-      const rail=document.createElement('aside');rail.className='room-media-rail';rail.setAttribute('aria-label','Media for this recording');
-      rail.innerHTML='<div class="room-rail-heading"><span class="eyebrow">PROJECT MEDIA</span><strong>Media</strong><small>Files for this recording</small></div>';
-      for(const selector of ['.room-recording','.room-inputs','.room-start']){const node=root.querySelector(selector);if(node)rail.append(node);}
-      editor.append(rail,root.querySelector('.room-review'));root.append(editor);
-      const duration=Math.max(.001,Number(cut.duration)||a.duration), keep=plan?.keep||j.creator?.keep||[[0,a.duration]];
-      const timeline=document.createElement('section');timeline.className='room-timeline';timeline.setAttribute('aria-label','Edited cut timeline');
-      const ticks=[0,.25,.5,.75,1].map(p=>`<span>${format(duration*p)}</span>`).join('');
-      const clips=beats.map((beat,i)=>{return (beat.segments||[]).map(segment=>{const begin=segment.edit_start,finish=segment.edit_end;const left=Math.max(0,Math.min(100,begin/duration*100)),width=Math.max(.5,Math.min(100-left,(finish-begin)/duration*100));return `<button type="button" class="timeline-clip" data-room-beat="${i}" style="left:${left}%;width:${width}%" aria-label="Play passage at ${format(begin)}: ${esc(beat.quote)}" ${!canMap?'disabled':''}><span>${esc(beat.quote)}</span></button>`;}).join('');}).join('');
-      const pictures=(plan?.proof||[]).map(q=>{const begin=editTime(q.start,keep),end=editTime(Math.max(q.start,q.end-.001),keep);if(begin===null||end===null)return '';const left=Math.max(0,Math.min(100,begin/duration*100)),width=Math.max(.5,Math.min(100-left,(end-begin+.001)/duration*100)),asset=state.assets[q.asset_id];return `<span class="timeline-picture" style="left:${left}%;width:${width}%" title="${esc(q.source_name||'Assigned footage')}">${asset?thumb(asset):''}<span>${esc(q.source_name||'Assigned footage')}</span></span>`;}).join('');
-      timeline.innerHTML=`<div class="timeline-head"><div><span class="eyebrow">EDITED CUT · ${esc(cutVersion(cut))}</span><h2>Timeline</h2></div><span class="timeline-duration">${format(duration)}</span></div><div class="timeline-grid"><div class="timeline-label">Time</div><div class="timeline-ruler">${ticks}</div><div class="timeline-label">Picture</div><div class="timeline-source">${thumb(a)}<span>${esc(a.name)} · presenter</span>${pictures}</div><div class="timeline-label">Speech</div><div class="timeline-track">${clips||'<small>Timed passages will appear when available.</small>'}</div></div><small class="timeline-help">Select a speech segment to play it in context. Picture segments reflect the saved edit plan; check the player.</small>`;
-      root.append(timeline);
-    }else root.classList.remove('room-has-cut');
-  }
-  root.addEventListener('input',e=>{if(e.target.id==='roomNiche'&&selectedIds().length===1)nicheDrafts.set(selectedIds()[0],e.target.value);});
-  root.addEventListener('change',e=>{if(e.target.id==='roomRecording'&&e.target.value){chosenBeat=-1;changeSelection([e.target.value]);}});
-  root.addEventListener('dragover',e=>{if(e.target.closest('.room-drop')){e.preventDefault();e.target.closest('.room-drop').classList.add('drag');}});
-  root.addEventListener('dragleave',e=>e.target.closest('.room-drop')?.classList.remove('drag'));
-  root.addEventListener('drop',guard(async e=>{if(!e.target.closest('.room-drop'))return;e.preventDefault();await upload([...e.dataTransfer.files],'host');}));
-  root.addEventListener('keydown',e=>{if(e.target.classList.contains('room-drop')&&['Enter',' '].includes(e.key)){e.preventDefault();el('hostInput').click();}});
-  root.addEventListener('click',guard(async e=>{
-    const b=e.target.closest('button'); if(!b){if(e.target.closest('.room-drop'))el('hostInput').click();return;} const id=selectedIds()[0],j=state.jobs[id];
-    if(b.hasAttribute('data-room-scenes')){await openScenePlan(id);return;}
-    if(b.hasAttribute('data-room-retry')){roomProjects.delete(latestFor(id).id);signature='';renderRoom();return;}
-    if(b.hasAttribute('data-room-add')){el('hostInput').click();return;}
-    if(b.hasAttribute('data-room-script')){el('creatorScriptInput').click();return;}
-    if(b.hasAttribute('data-room-broll')){el('brollInput').click();return;}
-    if(b.hasAttribute('data-room-style')){el('styleReferenceInput').click();return;}
-    if(b.dataset.roomAssign){document.querySelector(`[data-describe-footage="${b.dataset.roomAssign}"]`)?.click();return;}
-    if(b.hasAttribute('data-room-original')){playsource(id);return;}
-    if(b.dataset.roomReview){review(b.dataset.roomReview);return;}
-    if(b.hasAttribute('data-room-start')){b.disabled=true;try{if(cutForPassage(id)){
-        await req('/api/queue',{ids:[id],request_id:crypto.randomUUID()});
-        versionKey='';await refresh();notify('Updated cut queued for '+sourceName(id)+'.');return;
-      }await save();const result=await firstCut([id],el('roomNiche').value);versionKey='';await refresh();if(result.setup_required)dialog('Captions need setup',`<p>Your recording is safe. To make captions from this recording, set up local captions once, or attach a prepared script.</p><p>${esc(result.speech_setup.download)}</p><button type="button" id="setupLocalCaptions" class="primary">Set up local captions</button><button type="button" id="attachCreatorScript" class="soft">Use a prepared TXT / SRT</button>`);else notify('First cut queued for '+sourceName(id)+'.');}finally{b.disabled=false;}return;}
-    if(b.dataset.roomBeat!==undefined){const i=Number(b.dataset.roomBeat), beat=selectedBeat(j,i),cut=latestFor(id),project=cut&&roomProjects.get(cut.id),t=beat.segments[0].edit_start,player=el('roomVideo');selectBeat(i);player.currentTime=Math.max(0,t-1);player.play().catch(()=>{});return;}
-    if(b.dataset.roomCorrect!==undefined){
-      const beat=selectedBeat(j,Number(b.dataset.roomCorrect)), view=roomProjects.get(latestFor(id).id), parsed=beat.cues.length?{cues:beat.cues.map(c=>({...c,i:c.index}))}:null;
-      if(!parsed)throw Error('Use advanced editing for untimed or boundary-crossing captions.');
-      captionDraft={id,revision:j.revision,script:j.settings.script,beat:beat.id,export:view.export,sha256:view.sha256};
-      const fields=parsed.cues.map((c,n)=>`<label for="roomCue-${n}">Caption · source ${format(c.start)}–${format(c.end)}</label><textarea id="roomCue-${n}" data-room-cue="${c.i}" rows="2">${esc(c.text)}</textarea>`).join('');
-      const choices=refs().filter(a=>a.source_role==='broll'&&(a.owner_jobs||[]).includes(id))
-        .map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
-      dialog('Edit this passage',`<p>Spoken phrase: “${esc(beat.quote)}”</p><p>Edit only the captions in this passage. Their timing stays the same. Save, then make a new cut to check the result.</p>${fields}<label for="roomCaptionShot">Picture for this passage</label><select id="roomCaptionShot"><option value="keep">Keep current picture</option><option value="">Presenter only</option>${choices}</select><button type="button" class="primary" data-room-save-caption="${id}">Save passage</button>`);return;
-    }
-    if(b.dataset.roomShot!==undefined){
-      const beat=selectedBeat(j,Number(b.dataset.roomShot)),available=refs().filter(a=>a.source_role==='broll'&&(a.owner_jobs||[]).includes(id));
-      const existing=(j.settings.inserts||[]).findIndex(q=>q.at<beat.source_end&&q.at+q.duration>beat.source_start);
-      const view=roomProjects.get(latestFor(id).id);shotDraft={id,revision:j.revision,beat:beat.id,export:view.export,sha256:view.sha256};
-      const choices=available.map(a=>`<option value="${esc(a.id)}" ${existing>=0&&j.settings.inserts[existing].asset===a.id?'selected':''}>${esc(a.name)} · ${format(a.duration)}</option>`).join('');
-      dialog(existing>=0?'Replace this shot':'Show a shot here',`<p>At source ${format(beat.source_start)} · “${esc(beat.quote)}”</p><p>Choose footage assigned to this recording. The recorded voice continues.</p><label for="roomShotChoice">Picture for this passage</label><select id="roomShotChoice"><option value="">Presenter only</option>${choices}</select>${available.length?'':'<p class="room-note">No footage has been assigned to this recording yet. Add footage to include first.</p>'}<button type="button" class="primary" data-room-save-shot="${id}">Save shot choice</button><p><small>Replacing a shot clears its old proof markers. Check the new shot before treating it as evidence.</small></p>`);return;
-    }
-    if(b.hasAttribute('data-room-restore')){await req('/api/creator/trim',{id,revision:j.revision,start:0,end:state.assets[id].duration});versionKey='';await refresh();notify('Entire take restored. Make a new cut to review it.');return;}
-    if(b.hasAttribute('data-room-issues')){const m=j.creator.uncertain[0];const v=el('roomVideo'),t=editTime(m.source_range[0],j.creator.keep);if(t!==null){v.currentTime=Math.max(0,t-1);v.play().catch(()=>{});}dialog('Check these moments',j.creator.uncertain.map((x,i)=>`<p><strong>Source ${format(x.source_range[0])}</strong> · ${esc(x.reason)}<br>${esc(x.action)}<br><button type="button" class="soft" data-room-moment="${i}">Play this moment</button></p>`).join(''));return;}
-  }));
-  document.addEventListener('click',guard(async e=>{const moment=e.target.closest('[data-room-moment]');if(moment){const id=selectedIds()[0],j=state.jobs[id],issue=j.creator.uncertain[Number(moment.dataset.roomMoment)],index=j.creator.beats.findIndex(b=>b.source_end>issue.source_range[0]&&b.source_start<issue.source_range[1]);el('modal').close();if(index>=0){chosenBeat=index;renderRoom(true);const v=el('roomVideo'),t=editTime(issue.source_range[0],j.creator.keep);if(t!==null){v.currentTime=Math.max(0,t-1);v.play().catch(()=>{});}notify('Choose a passage action below the selected phrase.');}return;}const b=e.target.closest('[data-room-save-caption]');if(!b)return;const id=b.dataset.roomSaveCaption;b.disabled=true;try{
-      if(!captionDraft||captionDraft.id!==id||state.jobs[id].revision!==captionDraft.revision||state.jobs[id].settings.script!==captionDraft.script)throw Error('This recording changed while the editor was open. Reopen the caption and try again.');
-      const cues=all('[data-room-cue]').map(field=>({index:Number(field.dataset.roomCue),text:field.value}));
-      const asset=el('roomCaptionShot').value;
-      await req('/api/creator/passage',{id,revision:captionDraft.revision,export:captionDraft.export,sha256:captionDraft.sha256,beat:captionDraft.beat,cues,...(asset==='keep'?{}:{asset})});captionDraft=null;el('modal').close();versionKey='';await refresh();notify('Caption correction saved. Make an updated cut to review it.');
-    }finally{b.disabled=false;}}));
-  document.addEventListener('click',guard(async e=>{
-    const b=e.target.closest('[data-room-save-shot]');if(!b)return;const id=b.dataset.roomSaveShot;
-    if(!shotDraft||shotDraft.id!==id||state.jobs[id].revision!==shotDraft.revision)throw Error('This recording changed while the editor was open. Reopen the shot and try again.');
-    const asset=el('roomShotChoice').value;
-    b.disabled=true;try{await req('/api/creator/shot',{id,revision:shotDraft.revision,export:shotDraft.export,sha256:shotDraft.sha256,beat:shotDraft.beat,asset});shotDraft=null;el('modal').close();versionKey='';await refresh();notify('Shot choice saved. Make an updated cut to review it.');}finally{b.disabled=false;}
-  }));
-  renderRoom();
-})();
-
 // Vietnamese/English interface. Creator text, filenames and caption fields are never translated.
 (() => {
   const words = {
@@ -1282,8 +2231,9 @@ document.addEventListener('input',e=>{if(e.target.dataset.observedFace!==undefin
     'EDITED CUT':'BẢN DỰNG ĐÃ CHỈNH','Timeline':'Dòng thời gian','Time':'Thời gian','Picture':'Hình ảnh','Speech':'Lời thoại',
     'Timed passages will appear when available.':'Các đoạn có thời gian sẽ xuất hiện khi sẵn sàng.',
     'Select a speech segment to play it in context. Picture segments reflect the saved edit plan; check the player.':'Chọn một đoạn lời thoại để nghe trong ngữ cảnh. Các đoạn hình ảnh theo kế hoạch đã lưu; hãy kiểm tra trên trình phát.',
-    'Batch workflow & advanced editing':'Xử lý hàng loạt và chỉnh sửa nâng cao','Source recordings':'Bản quay gốc','No recordings yet':'Chưa có bản quay','Select all':'Chọn tất cả','Clear selection':'Bỏ chọn tất cả',
-    'Find a source recording':'Tìm bản quay gốc','Project':'Dự án','All projects':'Tất cả dự án','Source visibility':'Hiển thị bản quay','Active sources':'Bản quay đang dùng','Archived':'Đã lưu trữ','All sources':'Tất cả bản quay',
+    'Recordings':'Bản quay','Edit with Codex in the terminal. Open Outputs to review your videos.':'Dựng video với Codex trong terminal. Mở Bản xuất để xem lại.',
+    'Batch workflow & advanced editing':'Xử lý hàng loạt và chỉnh sửa nâng cao','Source recordings':'Bản quay gốc','No recordings yet':'Chưa có bản quay','No recordings in this view.':'Không có bản quay trong mục này.','Select all':'Chọn tất cả','Clear selection':'Bỏ chọn tất cả',
+    'Import recordings':'Thêm bản quay','Drop your talking-head videos':'Kéo bản quay vào đây','Choose several files at once · MP4, MOV, M4V, MKV, WebM':'Có thể thêm nhiều tệp MP4, MOV, M4V, MKV hoặc WebM.','Find a source recording':'Tìm bản quay gốc','Project':'Dự án','All projects':'Tất cả dự án','Unassigned':'Chưa xếp dự án','More':'Thêm','Find source / filename…':'Tìm tên bản quay…','Source visibility':'Hiển thị bản quay','Active sources':'Bản quay đang dùng','Archived':'Đã lưu trữ','All sources':'Tất cả bản quay',
     'B-roll & style library':'Thư viện cảnh và phong cách','＋ Usable B-roll':'＋ Cảnh có thể dùng','＋ Style reference':'＋ Video tham khảo','Other footage':'Tư liệu khác','Show in video':'Đưa vào video','Use for pacing':'Dùng làm nhịp tham khảo','Preview':'Xem trước','Manage':'Quản lý','View cuts':'Xem bản dựng','Edit settings':'Cài đặt chỉnh sửa','Hide settings':'Ẩn cài đặt','Show settings':'Hiện cài đặt','Style':'Phong cách','Cutaways':'Cảnh chèn','Save changes':'Lưu thay đổi','Saved':'Đã lưu','Unsaved changes':'Chưa lưu thay đổi',
     'Draft':'Bản nháp','Queued':'Đang chờ','Rendering':'Đang dựng','For review':'Chờ xem lại','Failed':'Thất bại','Needs input':'Cần bổ sung','Needs revision':'Cần chỉnh sửa','Approved':'Đã duyệt','Interrupted':'Bị gián đoạn',
     'Add a TXT/SRT, or set up local captions once.':'Thêm tệp TXT/SRT hoặc thiết lập phụ đề trên máy một lần.',
@@ -1295,7 +2245,7 @@ document.addEventListener('input',e=>{if(e.target.dataset.observedFace!==undefin
     'No footage has been assigned to this recording yet. Add footage to include first.':'Chưa có cảnh nào được gán cho bản quay này. Hãy thêm cảnh trước.','Replacing a shot clears its old proof markers. Check the new shot before treating it as evidence.':'Thay cảnh sẽ xóa các dấu xác minh của cảnh cũ. Hãy kiểm tra cảnh mới trước khi xem là bằng chứng.',
     'Check these moments':'Kiểm tra các đoạn này','Play this moment':'Phát đoạn này','Compare openings':'So sánh đoạn mở đầu','Presenter first':'Người nói trước','Result first':'Kết quả trước','Play into the body':'Phát tiếp vào phần chính','Same body for both':'Cùng một phần chính',
     'Final review':'Xem lại lần cuối','I watched the entire export at1× and phone size.':'Tôi đã xem toàn bộ bản xuất ở tốc độ 1× và kích thước điện thoại.','The speaker, claims, proof and requested CTA are correct.':'Người nói, nội dung, bằng chứng và lời kêu gọi hành động đều chính xác.','Captions are accurate, readable and on time.':'Phụ đề chính xác, dễ đọc và đúng thời điểm.','I listened for clear speech, sync and unobtrusive sound effects.':'Tôi đã nghe để kiểm tra giọng nói, đồng bộ và hiệu ứng âm thanh.','Download MP4':'Tải MP4','Captions (.srt)':'Phụ đề (.srt)','Request revision':'Yêu cầu chỉnh sửa','Approve export':'Duyệt bản xuất','Save feedback only':'Chỉ lưu góp ý','Show MP4 in Explorer':'Mở vị trí MP4','Timecode and correction (required for revisions)':'Thời điểm và nội dung cần sửa (bắt buộc khi yêu cầu chỉnh sửa)',
-    'Your name':'Tên của bạn','Person who watched and listened':'Người đã xem và nghe','I explicitly attest that I watched and listened to this entire exact MP4 at 1× and phone size. My name and decision apply only to this run and SHA256.':'Tôi xác nhận đã xem và nghe toàn bộ đúng tệp MP4 này ở tốc độ 1× và kích thước điện thoại. Tên và quyết định của tôi chỉ áp dụng cho bản xuất và mã SHA256 này.',
+    'Your name':'Tên của bạn','Person who watched and listened':'Người đã xem và nghe','I watched and listened to this exact MP4 at 1× and phone size, and confirm the content, proof, captions and mix.':'Tôi xác nhận đã xem và nghe toàn bộ đúng tệp MP4 này ở tốc độ 1× và kích thước điện thoại. Tên và quyết định của tôi chỉ áp dụng cho bản xuất và mã SHA256 này.',
     'A · Opening, payoff and CTA':'A · Mở đầu, kết quả và lời kêu gọi hành động','B · Visible target, action and readable result':'B · Đối tượng, thao tác và kết quả dễ đọc','C · Vietnamese names, numbers and caption timing':'C · Tên tiếng Việt, số liệu và thời gian phụ đề','D · Animation purpose and SFX alignment':'D · Mục đích chuyển động và đồng bộ hiệu ứng âm thanh','E · Intact speech, natural cuts and intelligible mix':'E · Lời nói đầy đủ, điểm cắt tự nhiên và âm thanh rõ','F · Export, captions and reproducible recipe':'F · Bản xuất, phụ đề và thiết lập có thể lặp lại',
     'Check lip sync at these moments; enter the observed offset in output frames (0 if aligned).':'Kiểm tra đồng bộ khẩu hình tại các thời điểm này; nhập độ lệch theo khung hình đầu ra (0 nếu khớp).','e.g. 00:12 · Cutaway covers the result.':'Ví dụ: 00:12 · Cảnh chèn che khuất kết quả.','00:12 · What you saw or heard…':'00:12 · Điều bạn nhìn thấy hoặc nghe được…',
     'A · Opening and payoff':'A · Mở đầu và kết quả','B · Visual proof':'B · Bằng chứng hình ảnh',
@@ -1309,8 +2259,72 @@ document.addEventListener('input',e=>{if(e.target.dataset.observedFace!==undefin
     'No animation-spec adapter installed. Native rules and existing scenes remain available.':'Chưa cài bộ điều hợp chuyển động. Quy tắc có sẵn và các cảnh hiện có vẫn dùng được.','Built-in storyboard and original animation. No API key. Recorded words still need verification.':'Có bảng phân cảnh và chuyển động gốc tích hợp. Không cần khóa API. Lời đã quay vẫn cần được kiểm tra.',
     'Animation library · reusable templates and clips':'Thư viện chuyển động · mẫu và đoạn dùng lại','Component inventory · specification / render / QC':'Danh sách thành phần · thông số / dựng / kiểm tra','Optional lab · AI illustrations · outside V1':'Thử nghiệm tùy chọn · hình minh họa AI · ngoài V1',
     'Media for this recording':'Tư liệu của bản quay này','Edited cut timeline':'Dòng thời gian bản dựng','Rendered export':'Bản xuất đã dựng','QC report':'Báo cáo kiểm tra','Edit plan':'Kế hoạch dựng','Imported SRT phrase timings.':'Thời gian được lấy từ phụ đề SRT đã nhập.',
-    'Listen to the mix · matched level':'Nghe bản phối · cùng mức âm lượng','Choose a mix…':'Chọn bản phối…','Voice only':'Chỉ giọng nói','Voice + SFX':'Giọng nói + hiệu ứng','Full mix':'Bản phối đầy đủ','Technical checks · this master':'Kiểm tra kỹ thuật · bản xuất này','Duration / frames':'Thời lượng / số khung hình','Voice loudness':'Độ lớn giọng nói','True peak':'Đỉnh âm thanh',
+    'Audio mix':'Bản nghe thử',
+    'Voice only':'Giọng','Voice + FX':'Giọng + FX','Mix':'Bản phối','Audio preview':'Âm thanh nghe thử',
+    'Listen to the voice by itself to check clarity.':'Nghe riêng giọng nói để kiểm tra độ rõ.',
+    'Listen to the voice with sound effects to check their timing and balance.':'Nghe giọng và hiệu ứng, tách nhạc nền để kiểm tra nhịp và cân bằng âm lượng.',
+    'Listen to the voice, sound effects and any music together at a matched level.':'Nghe chung giọng, hiệu ứng và nhạc nếu có. Các bản nghe thử được cân mức để dễ so sánh.',
+    'Download audio files':'Tải tệp âm thanh',
+    'Loading preview…':'Đang tải bản nghe thử…',
+    'Audio preview unavailable. Try another mix or play the video.':'Chưa nghe được bản này. Hãy chọn bản khác hoặc phát video.',
+    'Technical checks · this master':'Kiểm tra kỹ thuật · bản xuất này','Duration / frames':'Thời lượng / số khung hình','Voice loudness':'Độ lớn giọng nói','True peak':'Đỉnh âm thanh',
     'Technical checks do not establish editorial approval. Review this exact export at normal speed. SHA256:':'Kiểm tra kỹ thuật không thay thế việc duyệt nội dung. Hãy xem đúng bản xuất này ở tốc độ bình thường. SHA256:',
+    'Highlight selected area':'Nhấn sáng vùng đã chọn',
+    'The video could not load the selected frame.':'Video chưa tải được khung hình. Thử mở lại bản dựng.',
+    'Draw a region to apply a graphic effect.':'Kéo khung quanh chi tiết để áp dụng hiệu ứng.',
+    'Click or drag to select an area.':'Bấm hoặc kéo để chọn vùng.',
+    'Select area':'Chọn vùng','Selection and style details':'Chi tiết vùng và style',
+    'Select a region on the frame':'Chọn vùng trên khung hình','Click an area or drag a box on the video.':'Bấm hoặc kéo khung trên video.',
+    'Finding selectable areas…':'Đang tìm vùng có thể chọn…','Send edit request':'Gửi yêu cầu',
+    'Compare A/B':'So sánh A/B','Download A':'Tải bản A','Download B':'Tải bản B',
+    'The requested A/B pair is unavailable.':'Cặp A/B này không còn khả dụng.',
+    'Could not switch versions. Try again.':'Chưa chuyển được bản. Hãy thử lại.',
+    'Filter videos':'Lọc video','All videos':'Tất cả video',
+    'Has a cut':'Có bản dựng','No cut yet':'Chưa có bản dựng','Needs script':'Cần kịch bản',
+    'No duplicate video files here.':'Không có video trùng tệp trong mục này.',
+    'Exact duplicates':'Trùng tệp','Duplicate file':'Trùng tệp',
+    'Style example':'Mẫu style',
+    'Saved for RAG':'Đã lưu cho RAG','Saved for RAG and fine-tuning':'Đã lưu cho RAG và fine-tune',
+    'Awaiting style review':'Chờ duyệt mẫu','Before edit':'Xem trước khi sửa',
+    'Watch the change before saving its rule for future edits in this style.':'Xem cảnh đã sửa trước khi lưu quy tắc cho các video cùng style.',
+    'Reviewed · Save to RAG':'Đã xem · Lưu vào RAG',
+    'Resolve the issue in this render before saving its style.':'Sửa bản dựng này trước khi lưu mẫu.',
+    'Style review':'Duyệt style','Choose an editing domain for reuse.':'Chọn lĩnh vực để dùng lại mẫu style.',
+    'The suggested region changed. Select it again.':'Vùng gợi ý đã thay đổi. Chọn lại vùng.',
+    'Pin an edit':'Ghim chú thích','Marked element':'Chi tiết được ghim','Editing domain':'Lĩnh vực',
+    'Insurance':'Bảo hiểm',
+    'Pick a domain':'Chọn lĩnh vực','Topic':'Chủ đề','Optional topic':'Chủ đề nếu có','Editing goal':'Mục tiêu chỉnh sửa',
+    'Caption':'Phụ đề','Presenter':'Người nói','Motion graphic':'Đồ họa chuyển động','Logo or cover':'Logo hoặc ảnh bìa',
+    'Software demo':'Demo phần mềm','Other element':'Chi tiết khác','Clarity':'Rõ ý','Readability':'Dễ đọc',
+    'Pace':'Nhịp dựng','Emphasis':'Nhấn ý','Source accuracy':'Đúng với nguồn','Finance':'Tài chính',
+    'Real estate':'Bất động sản','AI tutorials':'Khóa học AI','Education and explainers':'Chia sẻ kiến thức',
+    'Personal growth':'Phát triển bản thân','Save note':'Lưu chú thích','Annotation saved.':'Đã lưu chú thích.', 'Annotation saved and queued for style review.':'Đã lưu chú thích và đưa vào hàng chờ duyệt style.',
+    'Click the element on the video.':'Bấm vào chi tiết trên video.',
+    'Save as a style example':'Lưu làm mẫu style','Style example saved':'Đã lưu mẫu style','Save example':'Lưu mẫu',
+    'I reviewed the change in this render.':'Tôi đã xem lại thay đổi trên bản dựng này.',
+    'Allow reuse of this editing rule in RAG.':'Cho phép dùng lại quy tắc dựng trong RAG.',
+    'Also allow model-training export.':'Cho phép đưa vào bộ dữ liệu fine-tune.',
+    'Annotation only. Open the corresponding tool for this element.':'Đã lưu chú thích. Mở công cụ của lớp này để sửa.',
+    'No B-roll is bound to this frame.':'Mốc này chưa có cảnh chèn.',
+    'This frame does not resolve to one visible timed caption.':'Hãy chọn mốc có đúng một câu phụ đề.',
+    'Confirm the rendered result and style reuse.':'Xác nhận đã xem kết quả và đồng ý lưu vào RAG.',
+    'Edit in THC':'Chỉnh sửa trong THC','Edit this moment':'Sửa đoạn này',
+    'What should change?':'Bạn muốn sửa gì?','Fix the typo in this caption.':'Ví dụ: Sửa lỗi chính tả trong phụ đề này.',
+    'Preview change':'Xem đề xuất','Apply and render':'Áp dụng và dựng lại','Watch the new cut':'Xem bản mới',
+    'Preparing a proposal…':'Đang tạo đề xuất…','Current caption':'Phụ đề hiện tại','Proposed caption':'Phụ đề đề xuất',
+    'Replace B-roll':'Thay cảnh chèn','Return to presenter':'Quay về cảnh người nói',
+    'Open the latest cut to edit this recording.':'Mở bản mới nhất để sửa bản quay này.',
+    'Wait for the export to load or finish seeking.':'Chờ video tải hoặc chuyển đến mốc đã chọn.',
+    'Enter a specific editing request.':'Nhập một yêu cầu chỉnh sửa cụ thể.',
+    'This cut already has that change.':'Bản dựng đã có thay đổi này.',
+    'Rendering a new cut…':'Đang dựng bản mới…','New cut ready for review.':'Bản mới chờ xem lại.',
+    'Rendering stopped. Check the recording in Projects.':'Quá trình dựng đã dừng. Kiểm tra bản quay trong Dự án.',
+    'There is a newer cut or revision. Open it in Outputs.':'Đã có chỉnh sửa mới. Mở bản mới nhất trong Outputs.',
+    'This frame has no single editable passage. Pause on the sentence to edit.':'Hãy dừng trên câu cần sửa.',
+    'Codex CLI was not found. Start THC with Codex CLI on PATH.':'THC chưa tìm thấy Codex CLI. Khởi động lại THC từ môi trường có Codex CLI.',
+    'The AI took too long to respond. Try again.':'AI phản hồi quá chậm. Hãy thử lại.',
+    'AI suggestion':'Gợi ý AI',
+    'I watched and listened to this exact MP4 at 1× and phone size, and confirm the content, proof, captions and mix.':'Tôi đã xem và nghe đúng bản MP4 này ở tốc độ 1× và kích thước điện thoại, đồng thời xác nhận nội dung, bằng chứng, phụ đề và bản phối.',
     'Review first 3 seconds before body':'Xem 3 giây đầu trước phần chính','Review observations · required for approval':'Nhận xét khi xem lại · cần có để duyệt','UNVERIFIED':'CHƯA XÁC MINH',
     'A · Opening and payoff':'A · Mở đầu và kết quả','B · Visual proof':'B · Bằng chứng hình ảnh','C · Vietnamese captions':'C · Phụ đề tiếng Việt','D · Animation and SFX':'D · Chuyển động và hiệu ứng âm thanh','E · Voice and mix':'E · Giọng nói và bản phối','F · Final export':'F · Bản xuất cuối',
     'Edit only the captions in this passage. Their timing stays the same. Save, then make a new cut to check the result.':'Chỉ sửa phụ đề trong đoạn này; thời gian sẽ được giữ nguyên. Lưu rồi tạo bản dựng mới để kiểm tra kết quả.',
@@ -1326,7 +2340,7 @@ document.addEventListener('input',e=>{if(e.target.dataset.observedFace!==undefin
   "Download all latest exports (.zip)": "Tải tất cả bản xuất mới nhất (.zip)",
   "All source recordings": "Tất cả bản quay gốc",
   "Versions": "Phiên bản",
-  "Latest cut per source": "Bản mới nhất của mỗi bản quay",
+  "Latest per source and aspect ratio": "Bản mới nhất theo từng tỷ lệ",
   "All versions / history": "Tất cả phiên bản / lịch sử",
   "Benchmark full videos": "Đánh giá toàn bộ video",
   "Latest": "Mới nhất",

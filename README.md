@@ -1,5 +1,7 @@
 # Talking Head Cutroom
 
+Claude Code users can start with the [project workflow and commands](CLAUDE.md).
+
 A local Codex workflow for English or Vietnamese presenter videos. Use a separate checkout for each client's work. Keep original media, briefs and revision folders on that client's machine.
 
 The [source-bound demo focus CLI](docs/DEMO-FOCUS-RECIPE.md) adds readable control
@@ -11,9 +13,11 @@ The optional [Motion library integration](docs/MOTION-LIBRARY-INTEGRATION-2026-1
 
 ## Start
 
+For your first edit, open **Hướng dẫn dựng video đầu tiên** in Project, Library or Outputs. The guide supplies a Codex request with your current workspace and preset version. Replace the example recording, script and source folder, then send the request in Codex. Review the resulting MP4 in Outputs.
+
 For developing the kit, use the [full THC-KIT master prompt](docs/THC-KIT-MASTER-PROMPT.vi.md). It preserves all twelve requirement sections and separates the verified source checkpoint from remaining implementation and real-media acceptance.
 
-For a whole folder with the UI closed, use the [headless batch CLI](docs/HEADLESS-AUTO-EDIT.vi.md) and [terminal editing prompt](docs/TERMINAL-EDITING-PROMPT.vi.md). Files, Library and Outputs share the same workspace, including A/B/C, pickups and version history.
+For a whole folder with the UI closed, use the [headless batch CLI](docs/HEADLESS-AUTO-EDIT.vi.md) and [terminal editing prompt](docs/TERMINAL-EDITING-PROMPT.vi.md). Project, Library and Outputs share the same workspace, including A/B/C, pickups and version history.
 
 Cutroom now includes a local batch UI, script-driven intro/demo artifacts and a
 separate reference-training intake. See [the app guide](app/README.md) and
@@ -74,6 +78,12 @@ $talking-head-edit Revise output/demo/v001/. At 00:18, show the actual result an
 Follow talking-head-qc/SETUP-PROMPT.md for editorial acceptance tests and talking-head-qc/README.md for file formats and exit codes. The checker verifies technical properties and the association of written evidence with the revision's file hashes. A final human reviewer inspects the master, records evidence and enters their name in review.json under approved_by. The field records responsibility and does not authenticate identity.
 
 The smoke test generates synthetic footage and simulated approval records to exercise the decision logic. A passing smoke test establishes that the toolchain works. Actual dialogue, mobile readability, proof and claims require review on each final master.
+
+### Render storage
+
+After saving a master that passed the full decode check, Cutroom removes its own scratch video files from that export folder. These include temporary picture-and-voice mixes and caption-repair segments. A failed export retains its troubleshooting files. Originals, saved A/B comparisons, scene previews and review evidence are kept. When cleanup finds scratch files it writes the outcome to `render-cleanup.json` next to the master.
+
+Run `python app/cli.py storage report --workspace <path>` to measure source and export files per project. Deleting prior master versions is a separate operation that uses the measured plan and specific approved export IDs. For a published revision, use **Đã đăng · dọn bản xuất trên D** in its posting package. See [the posted storage rules and hooks](docs/POSTED-STORAGE.vi.md).
 
 ## Optional capture and motion tools
 

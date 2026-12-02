@@ -45,19 +45,20 @@ def intersects(a, b):
     return x < bx+bw and bx < x+w and y < by+bh and by < y+h
 
 
-def resolve(clip, protected):
+def resolve(clip, protected, *, canvas=(W, H)):
+    canvas_w, canvas_h = canvas
     layout, corner, size = options(clip)
     result = dict(requested=layout, resolved='full_demo', reason='Full demo requested', rect=None)
     if layout == 'full_demo':
         return result
-    width = round(W*size/2)*2
+    width = round(canvas_w*size/2)*2
     shape,crop=presenter_options(clip)
-    height = width if shape=='circle' else round(width*16/9/2)*2
+    height = width if shape=='circle' else round(width*canvas_h/canvas_w/2)*2
     margin = 36
     boxes = {
-        'bottom_right': [W-margin-width, H-margin-height, width, height],
-        'bottom_left': [margin, H-margin-height, width, height],
-        'top_right': [W-margin-width, margin, width, height],
+        'bottom_right': [canvas_w-margin-width, canvas_h-margin-height, width, height],
+        'bottom_left': [margin, canvas_h-margin-height, width, height],
+        'top_right': [canvas_w-margin-width, margin, width, height],
         'top_left': [margin, margin, width, height],
     }
     choices = list(boxes) if corner == 'auto' else [corner]

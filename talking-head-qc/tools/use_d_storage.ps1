@@ -31,7 +31,8 @@ $env:HYPERFRAMES_NO_TELEMETRY='1'
 $env:PYTHONPYCACHEPREFIX=Join-Path $storageRoot 'cache\python-bytecode'
 $env:PYTHONUTF8='1'
 $env:PLAYWRIGHT_BROWSERS_PATH=Join-Path $storageRoot 'cache\playwright'
-$projectBins = @((Join-Path $runtimeRoot 'ffmpeg\bin'),(Split-Path $env:THC_PYTHON), (Split-Path $basePython))
+$env:CUTROOM_FFMPEG_BIN = Join-Path $runtimeRoot 'ffmpeg\bin'
+$projectBins = @($env:CUTROOM_FFMPEG_BIN,(Split-Path $env:THC_PYTHON), (Split-Path $basePython))
 $env:PATH=($projectBins -join ';')+';'+$env:PATH
 foreach($path in @($env:TEMP,$env:UV_CACHE_DIR,$env:PIP_CACHE_DIR,$env:NPM_CONFIG_CACHE,$env:HF_HUB_CACHE,$env:PYTHONPYCACHEPREFIX,$env:TORCH_HOME,$env:CUDA_CACHE_PATH,$env:TORCHINDUCTOR_CACHE_DIR,$env:TRITON_CACHE_DIR,$env:NUMBA_CACHE_DIR,$env:MPLCONFIGDIR,$env:PYTHONUSERBASE)) { New-Item -ItemType Directory -Path $path -Force | Out-Null }
 Write-Output "Kit=$kitRoot; runtime=$env:THC_PYTHON; generated files, cache and temp=$storageRoot"

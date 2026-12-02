@@ -1,6 +1,6 @@
 # Talking Head Cutroom local development handoff
 
-Headless `auto-edit`, `status`, `resume`, `revise` and `library` share this app’s workspace/renderer/QC. See [batch CLI and compact UI](../docs/HEADLESS-AUTO-EDIT.vi.md). The UI top level is Files / Library / Outputs; advanced style tools are reachable from Library.
+Headless `auto-edit`, `status`, `resume`, `revise` and `library` share this app’s workspace/renderer/QC. See [batch CLI and compact UI](../docs/HEADLESS-AUTO-EDIT.vi.md). Open **Hướng dẫn dựng video đầu tiên** in Project, Library or Outputs to follow a first edit from importing the recording to reviewing the MP4.
 
 Creator path: add a recording → **Make first cut**. Optional TXT/SRT, usable
 B-roll, style reference and free-text niche stay separate. Local ASR is a first-use
