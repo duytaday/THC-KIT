@@ -1,0 +1,83 @@
+{
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "enum": [
+        1
+      ]
+    },
+    "episode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "style_lock": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "packet_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "properties": {
+          "span": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "component": {
+            "type": "string",
+            "enum": [
+              "presenter",
+              "headline",
+              "compound",
+              "cta"
+            ]
+          },
+          "props": {
+            "type": "object",
+            "properties": {
+              "claim_id": {
+                "type": "string",
+                "maxLength": 128
+              },
+              "cue": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "tick"
+                ]
+              }
+            },
+            "required": [
+              "claim_id",
+              "cue"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "span",
+          "component",
+          "props"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "episode",
+    "style_lock",
+    "packet_hash",
+    "scenes"
+  ],
+  "additionalProperties": false
+}

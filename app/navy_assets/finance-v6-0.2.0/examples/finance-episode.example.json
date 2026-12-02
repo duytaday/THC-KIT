@@ -1,0 +1,129 @@
+{
+  "kind": "SYNTHETIC_PREVIEW_ONLY",
+  "template": "thc-qtc-finance-v6@0.2.0",
+  "scenes": [
+    {
+      "id": "brand",
+      "component": "brand_intro",
+      "headline": [
+        "TÀI CHÍNH CÙNG",
+        "DƯƠNG QUANTECHCAP"
+      ],
+      "durationFrames": 150,
+      "props": {
+        "name": "DƯƠNG QUANTECHCAP",
+        "role": "CEO QUỸ QUANTECHCAP",
+        "specialties": [
+          "ĐẦU TƯ",
+          "QUANT TRADING",
+          "QUANT FINANCE"
+        ],
+        "camera": {
+          "fromZoom": 1,
+          "toZoom": 1.055,
+          "center": [
+            0.5,
+            0.4
+          ]
+        }
+      }
+    },
+    {
+      "id": "demo",
+      "component": "chart_demo",
+      "headline": [
+        "TÀI CHÍNH CÙNG",
+        "DƯƠNG QUANTECHCAP"
+      ],
+      "durationFrames": 180,
+      "props": {
+        "classification": "HYPOTHETICAL",
+        "title": "Biến động trong ví dụ",
+        "unit": "điểm",
+        "points": [
+          {
+            "label": "Mốc 1",
+            "value": 100
+          },
+          {
+            "label": "Mốc 2",
+            "value": 115
+          },
+          {
+            "label": "Mốc 3",
+            "value": 105
+          },
+          {
+            "label": "Mốc 4",
+            "value": 125
+          }
+        ],
+        "imageKeys": [
+          "illustration"
+        ],
+        "imageCaption": "Đồ họa ví dụ"
+      }
+    },
+    {
+      "id": "broll",
+      "component": "broll",
+      "headline": [
+        "TÀI CHÍNH CÙNG",
+        "DƯƠNG QUANTECHCAP"
+      ],
+      "durationFrames": 90,
+      "props": {
+        "label": "Slot footage phù hợp với ý nói"
+      }
+    },
+    {
+      "id": "explain",
+      "component": "explain",
+      "headline": [
+        "TÀI CHÍNH CÙNG",
+        "DƯƠNG QUANTECHCAP"
+      ],
+      "durationFrames": 150,
+      "props": {
+        "title": "Giải thích cách đọc ví dụ",
+        "steps": [
+          {
+            "title": "1. Xác định dữ liệu",
+            "detail": "Đây là chuỗi điểm giả định"
+          },
+          {
+            "title": "2. Theo dõi biến động",
+            "detail": "Chuỗi có cả tăng và giảm"
+          },
+          {
+            "title": "3. Đọc đúng giới hạn",
+            "detail": "Không suy ra lợi nhuận tương lai"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cta",
+      "component": "cta",
+      "headline": [
+        "TÀI CHÍNH CÙNG",
+        "DƯƠNG QUANTECHCAP"
+      ],
+      "durationFrames": 328,
+      "props": {
+        "question": [
+          "BẠN MUỐN HIỂU THÊM ĐIỀU GÌ?",
+          "Để lại câu hỏi của bạn"
+        ],
+        "camera": {
+          "fromZoom": 1,
+          "toZoom": 1.04,
+          "center": [
+            0.5,
+            0.4
+          ]
+        }
+      }
+    }
+  ]
+}

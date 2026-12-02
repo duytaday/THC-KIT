@@ -1,0 +1,19 @@
+✔ model recomputes all scenario values (21.138551ms)
+✔ changed scenario renders new amounts, horizon and rate (84.375431ms)
+✔ purchasing power follows changed model (12.817356ms)
+✔ scene duration changes shared SFX anchors (0.521426ms)
+✔ nonlinear anchor map drives renderer and cues together (6.154739ms)
+✔ fact does not inherit CPI2024; requires explicit evidence (2.776565ms)
+✔ reject missing media, invalid headline and unknown component (0.689171ms)
+✔ finance chart rejects unsupported facts and malformed data (2.917046ms)
+✔ brand introduction preserves requested finance identity (11.800494ms)
+✔ explanation requires three meaningful steps (0.838411ms)
+✔ camera crops stay inside genuine source; exaggerated zoom rejected (0.523519ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 661.102251

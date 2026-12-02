@@ -25,10 +25,57 @@ class HeadlessTests(unittest.TestCase):
             (p/'third.mp4').write_bytes(b'third');(Path(r['scripts'])/'same.txt').write_text('ambiguous');(Path(r['scripts'])/'third.txt').write_text('correct third')
             with patch('engine.media.stream',return_value={'width':720,'height':1280,'duration':10}):result=headless.plan(r)
             self.assertEqual(sum(bool(e['issues']) for e in result['episodes']),2);third=next(e for e in result['episodes'] if e['input_path'].endswith('third.mp4'));self.assertEqual(third['script_text'],'correct third')
+    def test_identical_copies_use_the_recording_with_the_matching_script(self):
+        with tempfile.TemporaryDirectory() as t:
+            request = self.setup_plan(Path(t))
+            inputs, scripts = Path(request['inputs']), Path(request['scripts'])
+            for name in ['a.mp4', 'z.mp4']:
+                (inputs / name).write_bytes(b'same recording')
+            (scripts / 'z.txt').write_text('Confirmed script', encoding='utf-8')
+            with patch('engine.media.stream', return_value={'width':720, 'height':1280, 'duration':10}):
+                plan = headless.plan(request)
+            self.assertEqual(len(plan['episodes']), 1)
+            self.assertEqual(Path(plan['episodes'][0]['input_path']).name, 'z.mp4')
+            self.assertEqual(Path(plan['duplicate_recordings'][0]['path']).name, 'a.mp4')
+            self.assertEqual(plan['episodes'][0]['issues'], [])
+
+    def test_identical_copies_with_distinct_scripts_require_a_manifest(self):
+        with tempfile.TemporaryDirectory() as t:
+            request = self.setup_plan(Path(t))
+            inputs, scripts = Path(request['inputs']), Path(request['scripts'])
+            for stem in ['a', 'b']:
+                (inputs / (stem+'.mp4')).write_bytes(b'same recording')
+                (scripts / (stem+'.txt')).write_text(f'Script for {stem}', encoding='utf-8')
+            with patch('engine.media.stream', return_value={'width':720, 'height':1280, 'duration':10}):
+                plan = headless.plan(request)
+                preserved = headless.plan(request, retained_ids={
+                    headless.discovered_episode_id(inputs / name) for name in ['a.mp4', 'b.mp4']})
+                self.write(inputs / 'thc-manifest.json', {'episodes': [
+                    {'id':'first', 'recording':'a.mp4', 'script':str(scripts/'a.txt')},
+                    {'id':'second', 'recording':'b.mp4', 'script':str(scripts/'b.txt')}]})
+                declared = headless.plan(request)
+            self.assertEqual(len(plan['episodes']), 1)
+            self.assertIn('different scripts', ' '.join(plan['episodes'][0]['issues']))
+            self.assertEqual(len(preserved['episodes']), 2)
+            self.assertEqual([e['id'] for e in declared['episodes']], ['first', 'second'])
+            self.assertFalse(declared['duplicate_recordings'])
     def test_template_defaults_work_without_lora(self):
         with tempfile.TemporaryDirectory() as t:
             p=Path(t)/'template.json';self.write(p,{'name':'Template','defaults':{'theme':'charcoal'},'version':1});c=headless.style_config({'template':str(p)})
             self.assertEqual(c['params']['theme'],'charcoal');self.assertEqual(c['kind'],'template')
+    def test_workspace_preset_matches_gallery_latest_version_and_requires_its_renderer(self):
+        supported = dict(version=1, params={}, locked_fields=[])
+        supported["sha256"] = headless.digest(supported)
+        unsupported = dict(version=2, params={}, locked_fields=[], workflow="missing-workflow")
+        unsupported["sha256"] = headless.digest(unsupported)
+        style = dict(id="finance", name="Finance Style 2", creator="quantechcap", series="Finance",
+                     versions=[unsupported, supported])
+        ws = SimpleNamespace(data={"series_studio": {"styles": {"finance": style}}})
+        with self.assertRaisesRegex(ValueError, "missing-workflow"):
+            headless.style_config({"preset": "finance"}, ws)
+        style["versions"] = [supported]
+        self.assertEqual(headless.style_config({"preset": "finance"}, ws)["version"], 1)
+
     def test_best_fit_uses_action_declaration_not_similar_names(self):
         with tempfile.TemporaryDirectory() as t:
             a=Path(t)/'capture.mp4';b=Path(t)/'capture-copy.mp4';a.write_bytes(b'export');b.write_bytes(b'subtitles');common=dict(role='screen_recording',rights={'output':True},anchors={'contact':1})
@@ -60,6 +107,20 @@ class HeadlessTests(unittest.TestCase):
         plan={'config':{},'components':[],'episodes':[{'id':'01','issues':['missing']} ]}
         with patch.object(headless,'plan',return_value=plan),patch.object(headless,'import_style',return_value=('s',1)),patch.object(headless,'prepare_episode',return_value={'blockers':['missing']}):r=headless.execute(ws,run)
         self.assertEqual(len(r['episodes']),1);self.assertEqual(r['episodes'][0]['episode_id'],'01')
+    def test_pending_master_wont_resume_with_changed_inputs_or_revision(self):
+        row = dict(id="01", recording="take.mp4", source_sha256="source", script_sha256="srt", issues=[])
+        config = dict(sha256="preset")
+        pending = dict(inputs=headless.master_inputs(row, config), revision=3)
+        entry = dict(pending_master=pending, job="clip")
+        run = dict(id="run")
+        with patch("engine.media.sha", return_value="source"):
+            ws = SimpleNamespace(data={"jobs": {"clip": {"id": "clip", "revision": 4, "auto_run": "run"}},
+                                       "assets": {"clip": {"path": "take.mp4"}}})
+            with self.assertRaisesRegex(headless.Conflict, "changed after"):
+                headless.finish_master(ws, run, {**row, "script_sha256": "different"}, entry, config)
+            with self.assertRaisesRegex(headless.Conflict, "prepared episode changed"):
+                headless.finish_master(ws, run, row, entry, config)
+
     def test_framing_preserves_source_rois_and_rejects_outside_context(self):
         p=dict(offset=0,target=.5,result=2,target_roi=[80,180,240,70],result_roi=[80,300,540,90]);a=dict(width=720,height=480)
         f=demo_framing.bind(p,a,6);box=demo_framing.map_roi(f,p['target_roi'],30);self.assertTrue(all(0<=v<=1 for v in box));self.assertIn('zoompan',demo_framing.filter(f,720,480))

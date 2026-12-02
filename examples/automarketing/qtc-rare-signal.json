@@ -1,0 +1,198 @@
+{
+  "id": "qtc-rare-signal",
+  "kind": "EDITORIAL_PACK",
+  "brand": {
+    "name": "QuanTechCap"
+  },
+  "topic": "Đọc độ chính xác của mô hình khi tín hiệu hiếm",
+  "keywords": [
+    "mô hình",
+    "kiểm tra",
+    "Python",
+    "backtest",
+    "dữ liệu"
+  ],
+  "angles": [
+    {
+      "id": "miss",
+      "hook": "Đúng gần hết mà bỏ sót mọi tín hiệu?",
+      "opening": "Thử chấm một mô hình chỉ đưa ra đúng một câu trả lời.",
+      "format": "Đếm số dự đoán đúng rồi mở riêng nhóm có tín hiệu.",
+      "hypothesis": "Một nghịch lý dễ tính tay sẽ khuyến khích người học giải thích lỗi."
+    },
+    {
+      "id": "baseline",
+      "hook": "Mô hình luôn đoán im lặng được mấy điểm?",
+      "opening": "Hãy đoán điểm của một bộ phân loại luôn trả về cùng một nhãn.",
+      "format": "Bài tập có đáp án hiện sau phép đếm.",
+      "hypothesis": "Mời người xem đoán trước sẽ tạo nhiều lời giải có lập luận."
+    },
+    {
+      "id": "notebook",
+      "hook": "Notebook của bạn đang đếm gì?",
+      "opening": "Mở cột nhãn thật và cột dự đoán bên cạnh nhau.",
+      "format": "Rà hai mẫu số trên cùng bảng nhãn.",
+      "hypothesis": "Một câu hỏi gắn với notebook sẽ tạo thêm ví dụ do người học đóng góp."
+    }
+  ],
+  "sources": [
+    {
+      "id": "accuracy",
+      "kind": "primary",
+      "uri": "https://scikit-learn.org/stable/modules/generated/sklearn.metrics.accuracy_score.html",
+      "claim": "Với nhãn đơn, accuracy đếm số dự đoán đúng và chia cho tổng số quan sát khi dùng chế độ chuẩn hóa mặc định.",
+      "relevance": "Công thức để đối chiếu phép đếm trên cả tập.",
+      "verified_on": "2026-11-25"
+    },
+    {
+      "id": "balanced",
+      "kind": "primary",
+      "uri": "https://scikit-learn.org/stable/modules/generated/sklearn.metrics.balanced_accuracy_score.html",
+      "claim": "Balanced accuracy mặc định bằng trung bình cộng của recall tính riêng từng lớp.",
+      "relevance": "Công thức để hai lớp có trọng số bằng nhau trong ví dụ.",
+      "verified_on": "2026-11-25"
+    },
+    {
+      "id": "sample",
+      "kind": "illustration",
+      "uri": "local:illustration",
+      "claim": "Ví dụ minh họa gồm 20 phiên giả định. Có 19 phiên yên, 1 phiên có tín hiệu. Máy luôn đoán yên. Accuracy của ví dụ này là 95%. Recall của lớp tín hiệu trong ví dụ này là 0%. Trung bình recall hai lớp trong ví dụ này là 50%.",
+      "relevance": "Phép tính trên nhãn giả định do tác giả đặt. Accuracy = 19/20. Recall lớp yên = 19/19. Recall lớp tín hiệu = 0/1. Balanced accuracy = (19/19 + 0/1)/2."
+    }
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "seconds": 8,
+      "treatment": "title",
+      "title": "Đúng gần hết mà bỏ sót mọi tín hiệu?",
+      "line": "Một máy dự đoán luôn trả lời “yên”.",
+      "caption": "Nếu tín hiệu rất hiếm, điểm của máy này có thể khiến bạn bất ngờ.",
+      "sources": [
+        "accuracy",
+        "balanced",
+        "sample"
+      ],
+      "visual": {
+        "labels": [
+          "MÔ HÌNH",
+          "LUÔN ĐOÁN YÊN"
+        ]
+      }
+    },
+    {
+      "id": "dataset",
+      "seconds": 10,
+      "treatment": "diagram",
+      "title": "Ví dụ minh họa",
+      "line": "Xếp 20 phiên giả định thành hai nhóm theo nhãn thật.",
+      "caption": "Có mười chín phiên yên. Chỉ một phiên xuất hiện tín hiệu.",
+      "sources": [
+        "accuracy",
+        "balanced",
+        "sample"
+      ],
+      "visual": {
+        "labels": [
+          "19 PHIÊN YÊN",
+          "1 PHIÊN CÓ TÍN HIỆU"
+        ]
+      }
+    },
+    {
+      "id": "overall",
+      "seconds": 10,
+      "treatment": "diagram",
+      "title": "Đếm trên cả tập",
+      "line": "Máy đoán đúng 19 trong 20 phiên.",
+      "caption": "Accuracy của ví dụ này là 95%. Hãy xem riêng phiên có tín hiệu.",
+      "sources": [
+        "accuracy",
+        "balanced",
+        "sample"
+      ],
+      "visual": {
+        "labels": [
+          "ĐÚNG 19",
+          "TỔNG 20",
+          "95%"
+        ]
+      }
+    },
+    {
+      "id": "rare",
+      "seconds": 11,
+      "treatment": "diagram",
+      "title": "Phiên đáng tìm bị bỏ sót",
+      "line": "Ở nhóm tín hiệu, máy tìm được bao nhiêu phiên?",
+      "caption": "Không lần nào. Recall của lớp tín hiệu trong ví dụ này là 0%.",
+      "sources": [
+        "accuracy",
+        "balanced",
+        "sample"
+      ],
+      "visual": {
+        "labels": [
+          "CÓ TÍN HIỆU 1",
+          "TÌM THẤY 0"
+        ]
+      }
+    },
+    {
+      "id": "balance",
+      "seconds": 12,
+      "treatment": "diagram",
+      "title": "Cho mỗi lớp một phiếu",
+      "line": "Lớp yên đúng hết, lớp tín hiệu bị bỏ sót hết.",
+      "caption": "Trung bình recall hai lớp trong ví dụ này là 50%. Đó là balanced accuracy trong ví dụ.",
+      "sources": [
+        "accuracy",
+        "balanced",
+        "sample"
+      ],
+      "visual": {
+        "labels": [
+          "LỚP YÊN",
+          "LỚP TÍN HIỆU",
+          "TRUNG BÌNH"
+        ]
+      }
+    },
+    {
+      "id": "exercise",
+      "seconds": 9,
+      "treatment": "cta",
+      "title": "Tự thử trên notebook",
+      "line": "Đổi một phiên yên thành một phiên có tín hiệu. Máy vẫn luôn đoán yên.",
+      "caption": "Accuracy mới bằng bao nhiêu? Gửi cách đếm của bạn vào cộng đồng QuanTechCap.",
+      "sources": [
+        "accuracy",
+        "balanced",
+        "sample"
+      ],
+      "visual": {
+        "labels": [
+          "ĐỔI MỘT NHÃN",
+          "ĐẾM LẠI"
+        ]
+      }
+    }
+  ],
+  "post_copy": {
+    "tiktok": "Máy luôn đoán yên có thể bỏ sót toàn bộ tín hiệu. Tính thử điểm theo từng lớp rồi chia sẻ cách đếm. #quanttrading",
+    "facebook_page": "Một mô hình luôn đoán yên sẽ tìm được bao nhiêu tín hiệu? Xem bài tập với hai nhóm nhãn và thử thay một phiên trong ví dụ. #quanttrading",
+    "youtube": "Cùng tính accuracy và balanced accuracy trên một bộ nhãn giả định. Bạn sẽ báo cả hai điểm thế nào?"
+  },
+  "written_post": {
+    "title": "Đọc độ chính xác của mô hình khi tín hiệu hiếm",
+    "source_ids": [
+      "accuracy",
+      "balanced",
+      "sample"
+    ],
+    "post_copy": {
+      "facebook_page": "Vẽ 20 ô trên giấy. Đánh dấu một ô có tín hiệu và coi các ô còn lại là phiên yên. Một mô hình luôn đoán yên sẽ đúng 19 lần. Nhưng nếu chỉ đếm những ô có tín hiệu, nó bỏ sót ô duy nhất. Thử chuyển thêm một ô yên thành ô có tín hiệu, giữ nguyên dự đoán. Khi đó, accuracy thay đổi ra sao? Bình luận phép tính của bạn. #quanttrading",
+      "zalo": "Bài tập với nhãn giả định. Viết một cột nhãn thật gồm phiên yên và phiên có tín hiệu. Ở cột dự đoán, điền toàn bộ là yên. Tính tỷ lệ đúng trên cả bảng, rồi tách từng lớp và tính lại. Gửi hai kết quả cùng lời giải thích vào nhóm."
+    }
+  }
+}

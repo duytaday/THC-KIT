@@ -1,0 +1,50 @@
+import {chromium} from 'playwright-core';
+import {readFile,writeFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const [base, fixture, report]=process.argv.slice(2);
+const url=new URL(base);
+if(url.hostname!=='127.0.0.1')throw Error('Use a disposable local THC workspace');
+const browser=await chromium.launch({headless:true,executablePath:process.env.THC_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe'});
+try{
+ const page=await browser.newPage({viewport:{width:990,height:870}});
+ page.on('dialog',dialog=>dialog.accept());
+ const errors=[];page.on('pageerror',err=>errors.push(err.message));
+ const s=await (await page.request.get(base+'/api/state')).json();
+ const uploaded=await page.request.post(base+'/api/import?kind=host&name=portrait-test.mp4',{headers:{'X-Cutroom-Key':s.key},data:await readFile(fixture)});
+ assert(uploaded.ok(),await uploaded.text());
+ await page.goto(base+'/library.html');
+ const lib=page.locator('.th-lib');
+ await lib.getByRole('combobox').first().selectOption((await uploaded.json()).id);
+ const counts={};
+ for(const group of ['Hooks','Captions','Badges','Layouts','Callouts']){
+  await lib.getByRole('button',{name:group,exact:true}).click();
+  counts[group]=await lib.locator('.th-cards button').count();
+ }
+ await lib.locator('input[type=file]').setInputFiles({name:'test.srt',mimeType:'text/plain',buffer:Buffer.from('1\n00:00:00,100 --> 00:00:04,980\nVì sao sức mua thay đổi sau 10 năm?\n')});
+ await lib.getByText('Auto-Map theo transcript',{exact:true}).click();
+ assert.equal(await lib.locator('ol li').count(),3);
+ await lib.getByRole('button',{name:'Badges',exact:true}).click();
+ await lib.locator('.th-cards button').filter({hasText:'Thẻ diễn giả'}).click();
+ await lib.getByLabel('Nội dung',{exact:true}).fill('QuanTechCap');
+ await lib.getByLabel('Chức danh').fill('Góc tài chính');
+ await lib.getByLabel('Màu nhấn').fill('#ffcc55');
+ await lib.getByLabel('Vị trí',{exact:true}).selectOption('middle');
+ await lib.getByText('Chèn vào overlay',{exact:true}).click();
+ assert.equal(await lib.locator('ol li').count(),4);
+ await lib.getByText('Lưu timeline',{exact:true}).click();
+ await lib.getByRole('status').filter({hasText:'Đã lưu timeline'}).waitFor();
+ await page.reload();
+ await lib.locator('ol li').first().waitFor();assert.equal(await lib.locator('ol li').count(),4);
+ await lib.getByText('Xuất MP4 dọc',{exact:true}).click();
+ await page.waitForFunction(()=>/Đã xuất MP4|Dựng lỗi/.test(document.querySelector('.th-lib [role=status]')?.textContent||''),null,{timeout:300000});
+ const message=await lib.getByRole('status').innerText();assert.match(message,/Đã xuất MP4/);
+ const state=await (await page.request.get(base+'/api/state')).json();
+ const output=state.delivered_outputs.find(x=>x.title==='portrait-test.mp4');
+ assert(output);assert.equal(output.profile,'9:16');
+ const media=await page.request.get(base+output.media_url,{headers:{Range:'bytes=0-50'}});
+ assert.equal(media.status(),206);
+ await page.goto(base+'/?tab=exports');
+ await page.getByText('portrait-test.mp4',{exact:false}).first().waitFor({state:'attached'});
+ assert.deepEqual(errors,[]);await writeFile(report,JSON.stringify({counts,message,output,errors},null,2));
+ console.log(message,output.sha256);
+}finally{await browser.close()}

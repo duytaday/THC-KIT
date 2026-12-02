@@ -1,0 +1,44 @@
+{
+  "id": "qtc-navy-ai-v6@1.0.0",
+  "title": "QTC Navy · AI Reference V6",
+  "extends": "thc-qtc-finance-v6@0.2.0",
+  "base_lock": "3eb86d9975887e9ce9dd17587134fb7a8b5dbfb9578aac16eceb1576d72c6c73",
+  "reference_sha256": "1ff091c29744524f7f779df83d1038e720bc7d845d217fcac3e4d1aed31e238c",
+  "canvas": [
+    720,
+    1280
+  ],
+  "fps": 30,
+  "header": "Use the same two opening lines throughout the episode.",
+  "brand": "Inherit the base palette, fonts, layout, motion and sound assets.",
+  "beats": [
+    "Presenter, cash amount, clock and horizon",
+    "Cash-case or episode-specific opening example",
+    "Keyword-bound local B-roll",
+    "Animated worked example with the episode's own figures and assumptions",
+    "Locked nominal and discounted purchasing-power comparison, live presenter inset",
+    "Presenter or relevant chart, allocation or real-return explanation",
+    "Circular presenter, question, comment and follow on spoken cues"
+  ],
+  "money": "Principal is in VND millions. On the nominal balance line, display amounts of at least 1000 million in tỷ đồng. Calculate the comparison using the unrounded principal.",
+  "plates": [
+    "receipt",
+    "shield"
+  ],
+  "stock_audio": false,
+  "audio": {
+    "target_lufs": -16,
+    "sfx": "base event timeline, dialogue-ducked"
+  },
+  "review": "NEEDS_REVIEW until a human watches and listens to the exact export at 1×.",
+  "episode_inputs": [
+    "recording",
+    "transcript",
+    "facts",
+    "headline",
+    "timeMap",
+    "assets",
+    "CTA"
+  ],
+  "renderer": "render.py"
+}

@@ -1,0 +1,256 @@
+{
+  "id": "thc-qtc-finance-v6",
+  "version": "0.2.0",
+  "status": "COMPONENT_TESTS_PASS_THC_INTEGRATION_PENDING",
+  "entry": "index.cjs",
+  "canvas": {
+    "width": 720,
+    "height": 1280,
+    "fps": 30
+  },
+  "palette": {
+    "navy": "#07182e",
+    "ice": "#89c8ff",
+    "white": "#f5f7fb",
+    "muted": "#b4c4d8",
+    "line": "#355776",
+    "gold": "#efd18b"
+  },
+  "catalog": {
+    "brand_intro": {
+      "range": [
+        0,
+        5
+      ],
+      "minimumFrames": 120,
+      "events": [
+        [
+          "identity",
+          0.45,
+          "paper"
+        ],
+        [
+          "specialty_one",
+          1.25,
+          "tick"
+        ],
+        [
+          "specialty_two",
+          1.6,
+          "tick"
+        ],
+        [
+          "specialty_three",
+          1.95,
+          "landing"
+        ]
+      ]
+    },
+    "chart_demo": {
+      "range": [
+        0,
+        6
+      ],
+      "minimumFrames": 150,
+      "events": [
+        [
+          "chart_start",
+          0.6,
+          "paper"
+        ],
+        [
+          "chart_result",
+          3.4,
+          "landing"
+        ]
+      ]
+    },
+    "explain": {
+      "range": [
+        0,
+        5
+      ],
+      "minimumFrames": 120,
+      "events": [
+        [
+          "step_one",
+          0.4,
+          "paper"
+        ],
+        [
+          "step_two",
+          1.55,
+          "tick"
+        ],
+        [
+          "step_three",
+          2.7,
+          "landing"
+        ]
+      ]
+    },
+    "intro": {
+      "range": [
+        0,
+        4.766666666666667
+      ],
+      "minimumFrames": 90,
+      "events": [
+        [
+          "cash_settle",
+          0.36,
+          "paper"
+        ],
+        [
+          "clock_start",
+          1.53,
+          "tick"
+        ],
+        [
+          "question",
+          2.72,
+          "landing"
+        ]
+      ]
+    },
+    "cash": {
+      "range": [
+        4.766666666666667,
+        9.8
+      ],
+      "minimumFrames": 90,
+      "events": [
+        [
+          "cash_settle",
+          5.77,
+          "paper"
+        ],
+        [
+          "lock",
+          6.94,
+          "lock"
+        ]
+      ]
+    },
+    "inflation": {
+      "range": [
+        14.566666666666666,
+        32
+      ],
+      "minimumFrames": 300,
+      "events": [
+        [
+          "price",
+          16.1,
+          "paper"
+        ],
+        [
+          "future_price",
+          19.84,
+          "landing"
+        ],
+        [
+          "wallet",
+          24.47,
+          "paper"
+        ],
+        [
+          "shortfall",
+          29.7,
+          "lock"
+        ]
+      ]
+    },
+    "purchasing_power": {
+      "range": [
+        34,
+        39.13333333333333
+      ],
+      "minimumFrames": 90,
+      "events": [
+        [
+          "power_result",
+          37.06,
+          "basket"
+        ]
+      ]
+    },
+    "real_return": {
+      "range": [
+        43.46666666666667,
+        48.2
+      ],
+      "minimumFrames": 120,
+      "events": [
+        [
+          "receipt",
+          44,
+          "paper"
+        ],
+        [
+          "inspection",
+          45.48,
+          "lock"
+        ],
+        [
+          "result",
+          46.39,
+          "basket"
+        ]
+      ]
+    },
+    "fact": {
+      "range": [
+        0,
+        4.5
+      ],
+      "minimumFrames": 120,
+      "events": [
+        [
+          "source_card",
+          0.6,
+          "paper"
+        ]
+      ]
+    },
+    "broll": {
+      "range": [
+        0,
+        5
+      ],
+      "minimumFrames": 60,
+      "events": []
+    },
+    "cta": {
+      "range": [
+        48.2,
+        59.13333333333333
+      ],
+      "minimumFrames": 120,
+      "events": [
+        [
+          "comment",
+          55.12,
+          "tick"
+        ],
+        [
+          "follow",
+          56.2,
+          "doorbell"
+        ]
+      ]
+    }
+  },
+  "baselineVideoSHA256": "1ff091c29744524f7f779df83d1038e720bc7d845d217fcac3e4d1aed31e238c",
+  "containsCreatorRecording": false,
+  "humanFullListening": "PENDING_PER_RENDERED_EPISODE",
+  "workflow": "workflow.json",
+  "integrationPrompt": "IMPLEMENT_IN_THC.md",
+  "domain": [
+    "finance",
+    "investment",
+    "quant_trading",
+    "quant_finance"
+  ],
+  "brand": "Dương QuantechCap — CEO Quỹ QuantechCap"
+}

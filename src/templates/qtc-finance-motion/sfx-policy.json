@@ -1,0 +1,15 @@
+{
+  "applies_to": "future_edits",
+  "style": "qtc-v11-finance-motion@1.1.0",
+  "feedback": "Các bản hiện tại thiếu SFX.",
+  "events": {
+    "intro": "Nhấn mốc lộ tên hoặc chức danh theo nhịp V11.",
+    "finance_demo": "Đặt cue ở lúc số, khoảng chênh hoặc kết luận thực sự xuất hiện.",
+    "exchange": "Căn hai cue với hai động tác mua và bán trên footage.",
+    "cta": "Căn cue với hành động CTA của từng tập."
+  },
+  "review": [
+    "Lưu tên cue, frame đích và mức gain trong cue sheet của từng tập.",
+    "Nghe lại trên chính MP4 ở 1×. Nếu cue che âm tiết, giảm gain hoặc bỏ cue rồi nghe lại."
+  ]
+}

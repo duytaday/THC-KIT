@@ -1,0 +1,197 @@
+{
+  "id": "qtc-navy-ai-v6@1.7.0",
+  "base_lock": "3eb86d9975887e9ce9dd17587134fb7a8b5dbfb9578aac16eceb1576d72c6c73",
+  "reference_sha256": "1ff091c29744524f7f779df83d1038e720bc7d845d217fcac3e4d1aed31e238c",
+  "fps": 30,
+  "canvas": [
+    720,
+    1280
+  ],
+  "motion": {
+    "introFrames": 143,
+    "ctaFrames": 328,
+    "commentFrame": 208,
+    "followFrame": 240,
+    "transitionFrames": 14
+  },
+  "criteria": [
+    "Dùng chuyển động intro và CTA của QTC Vid3 V6 theo frame gốc. Thay câu hỏi, dữ liệu và chân dung theo tập.",
+    "Bỏ nhãn “Minh họa theo lời người nói”. Chỉ hiện chữ giúp hiểu hành động, số hoặc giả thiết.",
+    "Mỗi cảnh B-roll gắn với từ khóa, footage và nguồn. Nếu thiếu hình phù hợp, yêu cầu bổ sung hoặc sửa kế hoạch.",
+    "Demo dạy một phép so sánh. Nêu hai đại lượng, cùng đơn vị và thang đo. Hiện từng số theo lời, rồi giữ kết quả đủ đọc.",
+    "Giữ phí, chi phí và lợi nhuận ròng tách biệt. Kiểm đúng MP4 và nghe trước khi duyệt.",
+    "Demo animation chiếm một nửa tổng số frame của bản xuất, làm tròn lên khi lẻ. Phần còn lại gồm intro, B-roll và CTA.",
+    "Mỗi demo có các bước theo lời. Đặt SFX theo sự kiện hình ảnh và kiểm tra tín hiệu trên track AAC cuối.",
+    "Giữ trọn mặt presenter trong ô chân dung. Thẻ intro, đồng hồ và câu hỏi chỉ xuất hiện ngoài ô này.",
+    "Dừng toàn bộ nội dung chính trước cột tương tác bên phải và trước vùng mô tả dưới. Gắn phụ đề vào hình theo timestamp của lời.",
+    "Đối chiếu từ khóa với hành động: minh họa bằng đối tượng cụ thể và chuyển động giải thích quan hệ. Không gán tỷ giá hoặc lợi suất ngoài dữ liệu tập.",
+    "Trong vùng an toàn, dùng chữ lớn, tách số và đơn vị, tối đa hai dòng phụ đề. Sơ đồ dòng vốn ưu tiên xếp dọc để đọc nhãn ở kích thước điện thoại.",
+    "Hai lãi suất dùng chung thang đo. Sau khi nói đủ hai mức, nối hai đầu thanh, tô phần chênh và giữ kết quả theo đơn vị điểm phần trăm trước chi phí.",
+    "Ở cảnh dịch vụ đổi tiền, cố định khách hàng và ngân hàng, lần lượt chuyển chứng từ ngoại tệ theo chiều mua rồi chiều bán. Giữ sơ đồ đến nhịp ý kế tiếp."
+  ],
+  "coverage": {
+    "remainder": [
+      "intro",
+      "broll",
+      "cta"
+    ],
+    "rounding": "nearest_half_up",
+    "demoTypes": [
+      "flow",
+      "spread",
+      "costs",
+      "services",
+      "drivers"
+    ],
+    "denominator": 2,
+    "numerator": 1
+  },
+  "sound": {
+    "intro": [
+      [
+        "hook-impact-tight",
+        -13
+      ],
+      [
+        "ui-tick-dry",
+        -15
+      ],
+      [
+        "quant-data-pulse",
+        -14
+      ]
+    ],
+    "flow": [
+      [
+        "paper-pencil-tap",
+        -15
+      ],
+      [
+        "switch-physical",
+        -16
+      ],
+      [
+        "coin-clink",
+        -14
+      ]
+    ],
+    "spread": [
+      [
+        "paper-pencil-tap",
+        -11
+      ],
+      [
+        "paper-pencil-tap",
+        -11
+      ],
+      [
+        "quant-data-pulse",
+        -11
+      ]
+    ],
+    "costs": [
+      [
+        "paper-pencil-tap",
+        -15
+      ],
+      [
+        "switch-physical",
+        -16
+      ],
+      [
+        "paper-pencil-tap",
+        -15
+      ]
+    ],
+    "services": [
+      [
+        "ui-tick-dry",
+        -11
+      ],
+      [
+        "air-whoosh-short",
+        -12
+      ],
+      [
+        "quant-data-pulse",
+        -15
+      ]
+    ],
+    "drivers": [
+      [
+        "paper-pencil-tap",
+        -15
+      ],
+      [
+        "switch-physical",
+        -15
+      ],
+      [
+        "quant-data-pulse",
+        -14
+      ]
+    ],
+    "broll": [
+      [
+        "air-whoosh-short",
+        -17
+      ]
+    ],
+    "cta": [
+      [
+        "paper-pencil-tap",
+        -11
+      ],
+      [
+        "quant-data-pulse",
+        -12
+      ]
+    ],
+    "terminal-contact": [
+      [
+        "ui-tick-dry",
+        -15
+      ]
+    ]
+  },
+  "layout": {
+    "caption": [
+      52,
+      858,
+      500,
+      110
+    ],
+    "ctaFace": [
+      123,
+      361,
+      356,
+      356
+    ],
+    "demoFace": [
+      224,
+      687,
+      154,
+      154
+    ],
+    "safe": [
+      50,
+      90,
+      554,
+      972
+    ],
+    "introFace": [
+      61,
+      194,
+      482,
+      599
+    ],
+    "captionSize": 47
+  },
+  "financeMechanics": {
+    "spread": "rate-spread-v1",
+    "fin-arrows-exchange": "dealer-flow-v1",
+    "fxSellFraction": 0.35,
+    "fxMaxLegIntroFrames": 30,
+    "costs": "accumulating-expense-ledger"
+  }
+}

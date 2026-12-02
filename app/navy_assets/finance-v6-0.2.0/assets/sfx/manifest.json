@@ -1,0 +1,62 @@
+{
+  "origin": "Original deterministic DSP from QTC V6 project, no creator voice or third-party samples",
+  "samples": [
+    {
+      "file": "assets/sfx/paper.wav",
+      "sha256": "601b4a61b1e0c390d20b55057caecdf894bac0925588cc2f753169b6bce6df38",
+      "sample_rate": 48000,
+      "peak_normalized_dbfs": -18,
+      "purpose": "source only; mix gain and ducking per episode"
+    },
+    {
+      "file": "assets/sfx/lock.wav",
+      "sha256": "062115f669a20e153974510354958be6a2af4ea832c02948704007fe7a2ad9a8",
+      "sample_rate": 48000,
+      "peak_normalized_dbfs": -18,
+      "purpose": "source only; mix gain and ducking per episode"
+    },
+    {
+      "file": "assets/sfx/basket.wav",
+      "sha256": "47bde0d03297b132b3871d2c17dce4462e8b592f13f09df684adb412136a16bb",
+      "sample_rate": 48000,
+      "peak_normalized_dbfs": -18,
+      "purpose": "source only; mix gain and ducking per episode"
+    },
+    {
+      "file": "assets/sfx/landing.wav",
+      "sha256": "8e4d00eb705e907472d9acc19b171c28d7192ebe6586d1dc79da6db6dcb34ede",
+      "sample_rate": 48000,
+      "peak_normalized_dbfs": -18,
+      "purpose": "source only; mix gain and ducking per episode"
+    },
+    {
+      "file": "assets/sfx/tick.wav",
+      "sha256": "d49a2332c1beca819b9174070bb2f513379d376cdc6e13f926fa6b00e10841fe",
+      "sample_rate": 48000,
+      "peak_normalized_dbfs": -18,
+      "purpose": "source only; mix gain and ducking per episode"
+    },
+    {
+      "file": "assets/sfx/doorbell.wav",
+      "sha256": "75be2fd308fe1291ca12f2a4461dc8d8814038d138e7c6c2d78bd0131e7a526e",
+      "sample_rate": 48000,
+      "peak_normalized_dbfs": -18,
+      "purpose": "source only; mix gain and ducking per episode"
+    },
+    {
+      "file": "assets/sfx/panel.wav",
+      "sha256": "5cddd37b4e0722e0aac3a30e1da7f6a23e8731a687e5e33e03dabdad24fbacff",
+      "sample_rate": 48000,
+      "peak_normalized_dbfs": -18,
+      "purpose": "source only; mix gain and ducking per episode"
+    },
+    {
+      "file": "assets/sfx/focus.wav",
+      "sha256": "9a243768a77368c5def746758f7b385fc250ddae0092f2cfcc14cf2d266aa1ed",
+      "sample_rate": 48000,
+      "peak_normalized_dbfs": -18,
+      "purpose": "source only; mix gain and ducking per episode"
+    }
+  ],
+  "human_full_listening": "NOT_PERFORMED"
+}

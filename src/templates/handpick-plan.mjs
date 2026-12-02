@@ -1,0 +1,11 @@
+import {build} from 'esbuild';
+import {readFile,writeFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+const [transcript,frames,output,sourceHash]=process.argv.slice(2);
+if(!output||!Number.isSafeInteger(+frames)||+frames<1)throw Error('handpick-plan.mjs transcript frames out [source SHA-256]');
+const raw=await readFile(transcript,'utf8');
+if(sourceHash && JSON.parse(raw.replace(/^\uFEFF/,'')).sha256!==sourceHash)throw Error('Word transcript is from another recording');
+const bundle=await build({entryPoints:[fileURLToPath(new URL('./talking-head/map.ts',import.meta.url))],bundle:true,format:'esm',write:false,platform:'node'});
+const {autoMap,readTranscript}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+const clips=autoMap(readTranscript(raw),+frames);
+await writeFile(output,JSON.stringify({frames:+frames,clips},null,2));

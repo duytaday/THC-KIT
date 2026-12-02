@@ -79,6 +79,10 @@ def create(ws,b):
             creator=original['creator'];series=original['series']
         else:p=params(b.get('params',{}));creator=text(b['creator']);series=text(b['series'])
         record=dict(id=key,name=text(b['name']),creator=creator,series=series,revision=1,draft=p,history={'1':copy.deepcopy(p)},versions=[],parent=parent,moments=[],created=time.time())
+        if 'quality_contract' in b:
+            from style_quality import validate_contract
+            contract=copy.deepcopy(b['quality_contract'])
+            record['quality']=dict(state='CANDIDATE',contract=contract,contract_sha256=validate_contract(contract))
         root['styles'][key]=record;ws.save();return copy.deepcopy(record)
 
 def update(ws,b):
@@ -96,6 +100,10 @@ def freeze(ws,b):
     with ws.lock:
         s=migrate(ws)['styles'][b['style']]
         if b['revision']!=s['revision']:raise StudioConflict(dict(current_revision=s['revision'],proposed=b,current=s['draft']))
+        if s.get('quality'):
+            # This is the ordinary preset snapshot route. Neither client-provided
+            # reviewer_kind nor a development report confers release authority.
+            raise ValueError('This governed candidate requires a separate exact-pack quality promotion. Saving a preset cannot promote it.')
         reviewer=text(b['reviewer'],120);kind=b.get('reviewer_kind','agent')
         if kind not in ('human','agent','test'):raise ValueError('Declare actual reviewer kind')
         rounds=[r for r in migrate(ws)['rounds'].values() if r['style']==s['id'] and r.get('choices')]
@@ -106,12 +114,31 @@ def freeze(ws,b):
                      distribution_approved=False,training_approved=False,created=time.time(),rounds=[r['id'] for r in rounds])
         version['sha256']=digest(version);s['versions'].append(version);ws.save();return copy.deepcopy(version)
 
+def preset_runtime_issue(workflow):
+    if not workflow:
+        return None
+    import finance_style2
+    if workflow != finance_style2.KEY:
+        return f"Renderer for {workflow} is not included in this build."
+    try:
+        finance_style2.opening_preset()
+    except (OSError, ValueError) as error:
+        return f"Finance Style 2 runtime failed validation: {error}"
+    return None
+
+
+def require_preset_runtime(workflow):
+    if issue := preset_runtime_issue(workflow):
+        raise ValueError(issue)
+
+
 def preset(ws,style,version=None):
     s=migrate(ws)['styles'][style]
     if version is None:return s,params(s['draft'])
     v=next(v for v in s['versions'] if v['version']==version)
     observed={k:x for k,x in v.items() if k!='sha256'}
     if digest(observed)!=v['sha256']:raise Conflict('Immutable preset identity changed')
+    require_preset_runtime(v.get('workflow'))
     return s,params(v['params'])
 
 def snapshot(ws):

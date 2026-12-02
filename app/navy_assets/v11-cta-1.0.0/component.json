@@ -1,0 +1,43 @@
+{
+  "id": "v11-cta@1.0.0",
+  "fps": 30,
+  "reference_sha256": "1d955bb3b79aa534581c913dfaa60c764c618c4fc0fdafc7d6134cb5489f57ed",
+  "bed_sha256": "41bd237a3477fc80e818dd4dfc711b1f89bc6becf97ef464194245d353c28b8b",
+  "referenceFrames": {
+    "question": 1627,
+    "comment": 1778,
+    "follow": 1801,
+    "end": 1889
+  },
+  "border": {
+    "edge": "#9ddcff",
+    "rim": "#365d79",
+    "shadow": "#031221"
+  },
+  "events": [
+    {
+      "anchor": "question",
+      "offsetFrames": -4,
+      "file": "question.wav",
+      "sha256": "63d61b2d5513040e0425f35961b7b81cd6ea9fb28f50730a21d964f42c717cf1",
+      "bed_correlation": 0.0437,
+      "gain_db": 0
+    },
+    {
+      "anchor": "comment",
+      "offsetFrames": -2,
+      "file": "comment.wav",
+      "sha256": "9722833f659c251f1cdae18052a77d190ee34e02e5431956def6a89257fea09a",
+      "bed_correlation": 0.0107,
+      "gain_db": 10
+    },
+    {
+      "anchor": "follow",
+      "offsetFrames": -2,
+      "file": "follow.wav",
+      "sha256": "a6bc6e64a9398cbafa07fd96dce7ee8dd9797eb6e266cd388c35c9ac0cc42a12",
+      "bed_correlation": 0.0044,
+      "gain_db": 12
+    }
+  ]
+}

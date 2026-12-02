@@ -1,4 +1,5 @@
 "use strict";
+import('/feature-help.js');
 const el = (id) => document.getElementById(id),
   all = (selector) => [...document.querySelectorAll(selector)];
 const esc = (s) =>
@@ -159,7 +160,7 @@ function playsource(id) {
       "</small>",
   );
 }
-function review(id) {
+function review(id, startAt = 0) {
   const e = state.exports.find((x) => x.id === id);
   dialog(
     sourceName(e.job)+' · '+cutVersion(e)+(latestFor(e.job)?.id===e.id?' · Latest cut':' · Previous cut'),
@@ -213,6 +214,103 @@ function review(id) {
       id +
       '">Approve export</button><button class="soft" data-feedback-note="'+id+'">Save feedback only</button></div></section></div>',
   );
+  if (comparisonCuts(e).length > 1) {
+    el('dialogBody').querySelector('.review-picture .dialogactions')
+      .insertAdjacentHTML('afterbegin', comparisonButton(e));
+  }
+  if (startAt > 0) {
+    const video = el('dialogBody').querySelector('.review-picture video');
+    const seek = () => { video.currentTime = Math.min(startAt, video.duration); };
+    if (video.readyState >= 1) seek();
+    else video.addEventListener('loadedmetadata', seek, {once:true});
+  }
+}
+function comparisonCuts(anchor) {
+  const cuts = [anchor], hashes = new Set([anchor.sha256]);
+  for (const cut of versionsFor(anchor.job).slice().reverse()) {
+    if (!cut.sha256 || hashes.has(cut.sha256)) continue;
+    cuts.push(cut);
+    hashes.add(cut.sha256);
+    if (cuts.length === 3) break;
+  }
+  return cuts.sort((a, b) => a.created - b.created);
+}
+function comparisonButton(cut) {
+  const count = comparisonCuts(cut).length;
+  if (count < 2) return '';
+  const label = count === 3 ? 'A/B/C' : 'A/B';
+  return `<button type="button" class="soft" data-compare-exports="${esc(cut.id)}">Compare ${label}</button>`;
+}
+function comparison(id, startAt = 0, pair = null) {
+  const anchor = state.exports.find(cut => cut.id === id);
+  if (!pair && !anchor) return;
+  const cuts = pair ? pair.cuts : comparisonCuts(anchor);
+  if (cuts.length < 2) return;
+  const labels = ['A', 'B', 'C'];
+  const titleFor = cut => pair ? 'QTC Navy ' + cut.version.split('@').pop() : cutVersion(cut);
+  dialog(pair ? 'So A/B · QTC Navy' : 'Compare cuts · ' + sourceName(anchor.job), `
+    <section class="export-comparison">
+      <div class="export-comparison-tabs" role="group" aria-label="Versions to compare">
+        ${cuts.map((cut, index) => `<button class="soft" type="button" data-compare-index="${index}"
+          aria-pressed="false">${labels[index]} · ${esc(titleFor(cut))}</button>`).join('')}
+      </div>
+      <video id="compareExportPlayer" controls playsinline preload="metadata" aria-label="Compared export"></video>
+      <div class="export-comparison-footer">
+        <p id="compareExportStatus" role="status"></p>
+        <button id="compareExportReview" class="soft" type="button" disabled>Review this cut</button>
+      </div>
+    </section>`);
+  const video = el('compareExportPlayer');
+  const buttons = all('[data-compare-index]');
+  const statusLine = el('compareExportStatus');
+  const openReview = el('compareExportReview');
+  let active = -1, position = startAt, requestedSource = '';
+  let loading = false;
+
+  function select(index) {
+    if (index === active && !video.error) return;
+    if (!loading && !video.seeking && video.readyState >= 1) position = video.currentTime;
+    video.pause();
+    active = index;
+    loading = true;
+    openReview.disabled = true;
+    buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === active)));
+    statusLine.textContent = 'Loading cut ' + labels[active] + '…';
+    requestedSource = new URL(pair ? '/delivered-media/' + cuts[active].sha256 + '.mp4' : '/exports/' + encodeURIComponent(cuts[active].id) + '/mp4', location.href).href;
+    video.src = requestedSource;
+  }
+  video.addEventListener('loadedmetadata', () => {
+    if (video.currentSrc !== requestedSource) return;
+    const at = Math.min(position, video.duration);
+    video.currentTime = at;
+    const cut = cuts[active];
+    statusLine.textContent = (at < position ? 'This cut ends at ' + time(at) + ' · ' : '') +
+      titleFor(cut) + ' · ' + time(at) + (pair?.choice === cut.sha256 ? ' · Đã duyệt cho pack' : '');
+    if (pair) openReview.textContent = 'Duyệt ' + titleFor(cut) + ' cho pack';
+    loading = false;
+    openReview.disabled = !!(pair && pair.choice === cut.sha256);
+  });
+  video.addEventListener('error', () => {
+    if (!video.error) return;
+    statusLine.textContent = 'Could not open this MP4. Select the cut again to retry.';
+  });
+  buttons.forEach((button, i) => button.onclick = () => select(i));
+  openReview.onclick = guard(async () => {
+    const cut = cuts[active];
+    if (!pair) return review(cut.id,video.currentTime);
+    if (loading || video.currentSrc !== requestedSource || video.error) return;
+    openReview.disabled = true;
+    buttons.forEach(button => button.disabled = true);
+    try {
+      const saved = await req('/api/navy/style-choice',{pair:pair.id,sha256:cut.sha256});
+      pair.choice = saved.sha256;
+      statusLine.textContent = 'Đã duyệt ' + titleFor(cut) + ' cho pack QTC Navy.';
+    } finally {
+      buttons.forEach(button => button.disabled = false);
+      openReview.disabled = pair.choice === cut.sha256;
+    }
+  });
+  select(pair ? 0 : cuts.indexOf(anchor));
 }
 function technicalSummary(e){
   const t=e.technical, v=t?.verified, a=t?.output_audio;
@@ -539,7 +637,7 @@ function draw() {
   el("matchRefs").disabled = !selectedIds().some(
     (id) => !locked(state.jobs[id]) && state.jobs[id].settings.script.trim(),
   );
-  el("exportCount").textContent = state.exports.length;
+  updateOutputCount();
   el("batchDownload").classList.toggle("hidden", !state.exports.length);
   drawExports();
   el("setupBanner").classList.toggle("hidden", !!state.tools);
@@ -552,13 +650,241 @@ function draw() {
       ) +
       '</span><button class="soft" data-setup>Encoder setup</button>';
 }
+function openSourceComparison(host, outputUrl, version, aligned) {
+  const asset = state.assets[host];
+  if (asset?.kind !== 'host') return;
+  dialog('Đối chiếu · ' + asset.name,
+    '<section class="source-compare"><div class="source-switch" role="group" aria-label="Chọn video để xem">' +
+    '<button type="button" class="soft" aria-pressed="true">Bản dựng</button>' +
+    '<button type="button" class="soft" aria-pressed="false">Bản gốc</button></div>' +
+    '<video controls playsinline preload="metadata" aria-label="Bản dựng"></video>' +
+    '<video controls playsinline preload="metadata" aria-label="Bản gốc" hidden></video>' +
+    '<p class="detail" aria-live="polite"></p></section>');
+  const pane = el('dialogBody').querySelector('.source-compare');
+  const players = [...pane.querySelectorAll('video')];
+  const buttons = [...pane.querySelectorAll('button')];
+  const note = pane.querySelector('p');
+  const names = [version, asset.name];
+  let active = 0;
+  let switchId = 0;
+  function describe() {
+    note.textContent = names[active] + ' · ' + (aligned ? 'Chuyển bản để xem cùng mốc.' : 'Mỗi bản giữ vị trí xem riêng.');
+    if (players[active].error) note.textContent = 'Không mở được ' + names[active] + '.';
+  }
+  players.forEach((player, index) => player.addEventListener('error', () => {
+    if (active === index) describe();
+  }));
+  players[0].src = outputUrl;
+  players[1].src = '/assets/' + encodeURIComponent(host) + '/media';
+  describe();
+  buttons.forEach((button, index) => button.onclick = () => {
+    if (index === active) return;
+    const previous = players[active];
+    const at = previous.currentTime;
+    const playing = !previous.paused && !previous.ended;
+    previous.pause();
+    previous.hidden = true;
+    buttons[active].setAttribute('aria-pressed', 'false');
+    active = index;
+    const ticket = ++switchId;
+    const current = players[index];
+    current.hidden = false;
+    button.setAttribute('aria-pressed', 'true');
+    describe();
+    function resume() {
+      if (ticket !== switchId || !pane.isConnected || !el('modal').open) return;
+      if (aligned && Number.isFinite(current.duration)) current.currentTime = Math.min(at, current.duration);
+      if (playing) current.play().catch(() => {});
+    }
+    if (current.readyState >= 1) resume();
+    else current.addEventListener('loadedmetadata', resume, {once:true});
+  });
+  el('modal').addEventListener('close', () => {
+    switchId++;
+    for (const player of players) {
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+    }
+  }, {once:true});
+}
+
+function sourceCompareButton(row) {
+  if (!row.originalHost || state.assets[row.originalHost]?.kind !== 'host') return null;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'soft';
+  button.textContent = 'So với bản gốc';
+  button.onclick = () => openSourceComparison(row.originalHost, row.media_url, row.title, row.sameSourceTime === true);
+  return button;
+}
+
+function resolvedDeliveredRows() {
+  const completed = new Map(Object.values(state.portrait_renders || {})
+    .filter(job => job.done && job.sha256 && job.media_url)
+    .map(job => [job.sha256, job]));
+  return (state.delivered_outputs || []).map(row => {
+    const render = completed.get(row.sha256);
+    if (!render || render.host !== row.episode || render.media_url !== row.media_url) {
+      const host = !row.asset && state.assets[row.episode]?.kind === 'host' && state.jobs[row.episode];
+      return host ? {...row, originalHost: row.episode, asset: row.episode, project: host.collection || ''} : row;
+    }
+    return {...row, originalHost: render.host, sameSourceTime: true, asset: render.host, project: state.jobs[render.host]?.collection || '',
+      title: row.title + ' · Timeline dọc r' + render.revision};
+  });
+}
+function drawDeliveredOutputs() {
+  const panel = el('deliveredOutputs');
+  if (!panel) return;
+  const project = el('exportProject')?.value;
+  const source = el('exportSource')?.value;
+  const profile = el('exportProfile')?.value;
+  const rows = resolvedDeliveredRows().filter(row =>
+    (!project || row.project === project || (!row.project && el('exportProject')?.selectedOptions[0]?.dataset.unassigned)) &&
+    (!source || row.asset === source) && (!profile || row.profile === profile));
+  panel.hidden = !rows.length;
+  const empty = el('outputs')?.querySelector('.outempty');
+  if (empty) empty.hidden = rows.length > 0;
+  el('exportSummary').hidden = !!empty && rows.length > 0;
+  const signature = JSON.stringify(rows);
+  if (panel.dataset.receipts === signature) return;
+  panel.dataset.receipts = signature;
+  panel.replaceChildren();
+  if (!rows.length) return;
+  const heading = document.createElement('h2');
+  heading.textContent = 'Bản bàn giao (' + rows.length + ')';
+  panel.append(heading);
+  for (const row of rows) {
+    const card = document.createElement('article');
+    card.className = 'exportrow';
+    const label = document.createElement('div');
+    label.className = 'details';
+    const title = document.createElement('strong');
+    title.textContent = row.title;
+    const info = document.createElement('div');
+    info.className = 'detail';
+    info.textContent = row.series + ' · ' + row.profile + (row.verdict === 'APPROVED_EDIT' ? ' · Đã duyệt bản dựng' : ' · Chờ xem lại');
+    label.append(title, info);
+    const open = document.createElement('a');
+    open.className = 'soft';
+    open.href = row.media_url || '/assets/' + encodeURIComponent(row.asset) + '/media';
+    open.target = '_blank';
+    open.rel = 'noopener';
+    open.textContent = 'Xem MP4';
+    open.title = 'Mở đúng video đã đối chiếu với danh sách bàn giao';
+    const copyHash = document.createElement('button');
+    copyHash.type = 'button';
+    copyHash.className = 'soft';
+    copyHash.dataset.copyDeliverySha = '';
+    copyHash.textContent = 'Copy SHA-256';
+    copyHash.onclick = guard(async () => {
+      await navigator.clipboard.writeText(row.sha256);
+      notify('Copied the MP4 SHA-256.');
+    });
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    actions.append(open, copyHash);
+    if (row.reference_comparison) {
+      const comparisonLink = open.cloneNode(false);
+      comparisonLink.href = row.reference_comparison;
+      comparisonLink.textContent = 'So với bản tham chiếu';
+      comparisonLink.title = (row.series || '').startsWith('qtc-v11-finance-motion@') || (row.series || '').startsWith('qtc-v11-fx-handover@')
+        ? 'Bên trái là bản trước, bên phải là bản mới cùng mốc. Âm thanh phát từ bản mới.'
+        : 'Bản tham chiếu ở bên trái, bản dựng ở bên phải. Âm thanh phát từ bản dựng.';
+      actions.append(comparisonLink);
+    }
+    const sourceButton = sourceCompareButton(row);
+    if (sourceButton) actions.append(sourceButton);
+    for (const pair of row.navy_pairs || []) {
+      const compare = document.createElement('button');
+      compare.type = 'button';
+      compare.className = 'soft';
+      compare.textContent = 'So A/B · ' + pair.cuts.map(cut => cut.version.split('@').pop()).join(' / ');
+      compare.title = 'So cùng thời điểm và chọn nhịp cho QTC Navy';
+      compare.onclick = () => comparison(null,pair.at,pair);
+      actions.prepend(compare);
+    }
+    if (row.navy_plan_hash) {
+      const details = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = 'Xem và góp ý theo thời điểm';
+      const player = document.createElement('video');
+      player.controls = true;
+      player.preload = 'none';
+      player.style.cssText = 'display:block;max-width:100%;max-height:48vh';
+      player.src = row.media_url;
+      const pin = document.createElement('button');
+      pin.className = 'soft';
+      pin.textContent = 'Ghim góp ý tại đây';
+      const form = document.createElement('form');
+      form.hidden = true;
+      const field = document.createElement('input');
+      field.required = true;
+      field.maxLength = 2000;
+      field.setAttribute('aria-label','Nội dung cần sửa');
+      const save = document.createElement('button');
+      save.textContent = 'Lưu góp ý';
+      const time = document.createElement('span');
+      time.setAttribute('aria-live','polite');
+      let captured;
+      pin.onclick = () => {
+        if (!player.readyState) { notify('Mở video trước khi ghim.'); return; }
+        player.pause();
+        captured = Math.min(player.currentTime,Math.max(0,player.duration-1/30));
+        time.textContent = captured.toFixed(2) + ' s';
+        form.hidden = false;
+        field.focus();
+      };
+      form.onsubmit = guard(async event => {
+        event.preventDefault();
+        await req('/api/navy/feedback',{sha256:row.sha256,plan_hash:row.navy_plan_hash,seconds:captured,note:field.value});
+        form.hidden = true;
+        field.value = '';
+        notify('Đã lưu góp ý cho bản này.');
+      });
+      form.append(time,field,save);
+      details.append(summary,player,pin,form);
+      label.append(details);
+    }
+    card.append(label, actions);
+    panel.append(card);
+  }
+}
+let outputRevision = null;
+let checkingOutputs = false;
+async function refreshIdleOutputs() {
+  if (checkingOutputs || polling || document.hidden || !state.jobs || el('out').classList.contains('hidden') ||
+      el('modal')?.open || importing || waiting) return;
+  checkingOutputs = true;
+  try {
+    const {revision} = await req('/api/output-revision');
+    if (revision === outputRevision) return;
+    const fresh = await req('/api/state');
+    if (el('modal')?.open || el('out').classList.contains('hidden')) return;
+    state = fresh;
+    drawExports();
+    updateOutputCount();
+    outputRevision = revision;
+  } catch {
+    // A temporarily unavailable local server will be checked on the next visible tick.
+  } finally {
+    checkingOutputs = false;
+  }
+}
+function updateOutputCount() {
+  const native = typeof latestOutputs === 'function'
+    ? latestOutputs(state.exports || []).filter(e => !state.jobs[e.job]?.archived).length
+    : (state.exports || []).length;
+  el('exportCount').textContent = native + (state.delivered_outputs || []).length;
+}
 function drawExports(){
+ queueMicrotask(drawDeliveredOutputs);
  const prior=el('exportSource').value;
  el('exportSource').innerHTML='<option value="">All source recordings</option>'+Object.values(state.jobs||{}).map(j=>`<option value="${j.id}">${esc(sourceName(j.id))} · Take ${j.take_number||1} · ${j.id.slice(0,6)}</option>`).join('');el('exportSource').value=prior;
  const filtered=state.exports.filter(e=>!prior||e.job===prior),allHistory=el('exportHistory').value==='all',shown=filtered.filter(e=>allHistory||latestFor(e.job)?.id===e.id).reverse();
  el('exportSummary').textContent=`${shown.length} ${allHistory?'versions':'latest cuts'} shown · ${filtered.length} versions kept`;
  el('batchDownload').href='/downloads/latest.zip?jobs='+encodeURIComponent([...new Set(shown.map(e=>e.job))].join(','));
- el('outputs').innerHTML=shown.map(e=>`<div class="exportrow"><div class="cut-badge">${cutVersion(e)}<small>${latestFor(e.job)?.id===e.id?'Latest':'Previous'}</small></div>${thumb(state.assets[e.job])}<div class="details"><div class="name">${esc(sourceName(e.job))} · Take ${state.jobs[e.job].take_number||1}</div><div class="detail">Rendered MP4 · ${time(e.duration)} · ${new Date(e.created*1000).toLocaleString()}<br>From ${esc(state.assets[e.job].name)} · source ${e.job.slice(0,8)} · SHA ${e.sha256.slice(0,10)}${state.jobs[e.job].collection?' · '+esc(state.jobs[e.job].collection):''}</div></div><div class="actions">${status({READY:'Approved',REVISE:'Needs revision'}[e.verdict]||'For review')}<button type="button" class="soft" data-hook-review="${e.id}">Hook 0–3s</button><button type="button" class="soft" data-review="${e.id}">Review ${cutVersion(e)}</button><button type="button" class="soft" data-posting="${e.id}">Bộ đăng bài</button><button type="button" class="soft" data-retakes="${e.id}">Kiểm take lặp</button><button type="button" class="textbtn" data-locate-source="${e.job}">Go to source</button>${!allHistory&&versionsFor(e.job).length>1?`<button type="button" class="textbtn" data-cut-history="${e.job}">${versionsFor(e.job).length} versions</button>`:''}</div></div>`).join('')||'<div class="outempty"><h2>No exports in this view</h2><p>Choose another source or render a new cut. Previous versions are kept.</p></div>';
+  el('outputs').innerHTML=shown.map(e=>`<div class="exportrow"><div class="cut-badge">${cutVersion(e)}<small>${latestFor(e.job)?.id===e.id?'Latest':'Previous'}</small></div>${thumb(state.assets[e.job])}<div class="details"><div class="name">${esc(sourceName(e.job))} · Take ${state.jobs[e.job].take_number||1}</div><div class="detail">Rendered MP4 · ${time(e.duration)} · ${new Date(e.created*1000).toLocaleString()}<br>From ${esc(state.assets[e.job].name)} · source ${e.job.slice(0,8)} · SHA ${e.sha256.slice(0,10)}${state.jobs[e.job].collection?' · '+esc(state.jobs[e.job].collection):''}</div></div><div class="actions">${status({READY:'Approved',REVISE:'Needs revision'}[e.verdict]||'For review')}<button type="button" class="soft" data-hook-review="${e.id}">Hook 0–3s</button><button type="button" class="soft" data-review="${e.id}">Review ${cutVersion(e)}</button>${state.assets[e.job]?.kind==="host"?'<button type="button" class="soft" data-inspect-source="'+esc(e.id)+'">So với bản gốc</button>':''}${comparisonButton(e)}<button type="button" class="soft" data-posting="${e.id}">Bộ đăng bài</button><button type="button" class="soft" data-retakes="${e.id}">Kiểm take lặp</button><button type="button" class="textbtn" data-locate-source="${e.job}">Go to source</button>${!allHistory&&versionsFor(e.job).length>1?`<button type="button" class="textbtn" data-cut-history="${e.job}">${versionsFor(e.job).length} versions</button>`:''}</div></div>`).join('')||'<div class="outempty"><h2>No exports in this view</h2><p>Choose another source or render a new cut. Previous versions are kept.</p></div>';
 }
 async function manageSource(id){
  const info=await req('/api/source-info',{id}),j=state.jobs[id],latest=latestFor(id),family=j.source_family||id;
@@ -661,6 +987,8 @@ async function upload(files, kind, parentSource='',role='') {
   importing = true;
   const ids = [],
     errors = [];
+  let reused = 0;
+  let archived = 0;
   el("importState").classList.remove("hidden");
   try {
     for (const [i, f] of [...files].entries()) {
@@ -673,13 +1001,15 @@ async function upload(files, kind, parentSource='',role='') {
           true,
         );
         ids.push(res.id);
+        if(res.reused)reused++;
+        if(res.archived)archived++;
       } catch (e) {
         errors.push(f.name + ": " + e.message);
       }
     }
     touched.clear();
     if (kind === "host" && ids.length) {
-      el('sourceSearch').value='';el('sourceVisibility').value='active';
+      el('sourceSearch').value='';el('sourceVisibility').value=archived===ids.length?'archived':archived?'all':'active';
       selected.clear();
       ids.forEach((id) => selected.add(id));
       localStorage.setItem('cutroom-selection:'+state.data_folder,JSON.stringify([...selected]));
@@ -690,10 +1020,12 @@ async function upload(files, kind, parentSource='',role='') {
     if(kind==='music'&&ids.length){el('modal').close();el('music_asset').value=ids[0];el('music_mode').value='my_track';setDirty('music_asset');setDirty('music_mode');showPanel('look');}
     if (errors.length)
       dialog("Import results", "<p>" + esc(errors.join(" · ")) + "</p>");
-    else
-      notify(
-        "Imported " + ids.length + " file" + (ids.length === 1 ? "" : "s"),
-      );
+    else {
+      const imported = ids.length - reused;
+      const message = imported ? ["Imported " + imported + " file" + (imported === 1 ? "" : "s")] : [];
+      if(reused)message.push("Reused " + reused + " recording" + (reused === 1 ? "" : "s"));
+      notify(message.join(" · "));
+    }
   } finally {
     importing = false;
     el("importState").classList.add("hidden");
@@ -892,6 +1224,16 @@ document.addEventListener(
     }
     if (b.dataset.play) {
       playsource(b.dataset.play);
+      return;
+    }
+    if (b.dataset.compareExports) {
+      const video = b.closest('.review-picture')?.querySelector('video');
+      comparison(b.dataset.compareExports, video?.currentTime ?? 0);
+      return;
+    }
+    if (b.dataset.inspectSource) {
+      const item = state.exports.find(entry => entry.id === b.dataset.inspectSource);
+      if (item) openSourceComparison(item.job, '/exports/' + encodeURIComponent(item.id) + '/mp4', cutVersion(item), false);
       return;
     }
     if (b.dataset.review) {
@@ -1114,6 +1456,9 @@ const poll = setInterval(async () => {
     polling = false;
   }
 }, 1600);
+setInterval(refreshIdleOutputs, 8000);
+document.addEventListener('visibilitychange', refreshIdleOutputs);
+window.addEventListener('focus', refreshIdleOutputs);
 guard(refresh)();
 document.addEventListener('change',e=>{if(e.target.id==='audioAudition'&&e.target.value){el('dialogBody').querySelector('video')?.pause();el('auditionPlayer').src=`/exports/${e.target.dataset.export}/audition-${e.target.value}`;}});
 const libraryValues={sourceSearch:'',sourceCollection:'',sourceVisibility:'active'};
@@ -1259,7 +1604,11 @@ document.addEventListener('input',e=>{if(e.target.dataset.observedFace!==undefin
 // Vietnamese/English interface. Creator text, filenames and caption fields are never translated.
 (() => {
   const words = {
+    'Compare A/B':'So A/B','Compare A/B/C':'So A/B/C','Versions to compare':'Phiên bản để so sánh',
+    'Compared export':'Bản dựng đang so','Review this cut':'Xem lại bản này',
+    'Could not open this MP4. Select the cut again to retry.':'Không mở được MP4. Chọn lại bản này để thử lại.',
     'Workspace':'Không gian làm việc','Exports':'Bản xuất','Local workspace':'Làm việc trên máy',
+    'Copy SHA-256':'Sao chép SHA-256','Copied the MP4 SHA-256.':'Đã sao chép SHA-256 của MP4.',
     'Workspace settings':'Cài đặt không gian làm việc','Your cut':'Bản dựng của bạn','Bring your recording. Make a first cut, then make it yours.':'Thêm bản quay, tạo bản dựng đầu tiên rồi chỉnh theo ý bạn.',
     '＋ Add recordings':'＋ Thêm bản quay','CUTROOM / REVIEW':'CUTROOM / XEM LẠI','CUTROOM / IMPORT':'CUTROOM / NHẬP TỆP',
     'Your cut is ready to watch':'Bản dựng đã sẵn sàng để xem','Your previous cut':'Bản dựng trước đó','Start with your recording':'Bắt đầu với bản quay của bạn',
@@ -1552,6 +1901,9 @@ document.addEventListener('input',e=>{if(e.target.dataset.observedFace!==undefin
         .replace(/^Rendered MP4 · /,'MP4 đã dựng · ').replace(/^From (.+) · source ([a-f0-9]+) · SHA /,'Từ $1 · nguồn $2 · SHA ')
         .replace(/ · Take (\d+)(?= · [a-f0-9]+$)/,' · lần quay $1')
         .replace(/^Review (v\d+)$/,'Xem lại $1').replace(/^(\d+) versions?$/,'$1 phiên bản')
+        .replace(/^Compare cuts · /,'So bản dựng · ')
+        .replace(/^Loading cut ([ABC])…$/,'Đang mở bản $1…')
+        .replace(/^This cut ends at (\d+:\d+) · /,'Bản này kết thúc ở $1 · ')
         .replace(/^(\d+) local images available for original scenes$/,'Có $1 hình ảnh trên máy cho cảnh gốc')
         .replace(/^Original recording · /,'Bản quay gốc · ').replace(/^Source footage · not the edited cut · /,'Tư liệu gốc · không phải bản dựng · ')
         .replace(/^Previous edited cut · /,'Bản dựng trước · ').replace(/^Edited cut · /,'Bản dựng đã chỉnh · ')
@@ -1579,7 +1931,8 @@ document.addEventListener('input',e=>{if(e.target.dataset.observedFace!==undefin
         .replace(/Check the recording or script, correct the problem, then make the cut again\./,'Kiểm tra bản quay hoặc kịch bản, sửa lỗi rồi tạo lại bản dựng.')
         .replace(/^Caption · source /,'Phụ đề · nguồn ').replace(/^Spoken phrase: /,'Lời thoại: ').replace(/^At source /,'Tại thời điểm nguồn ')
         .replace(/^First cut queued for (.+)\.$/,'Đã đưa bản dựng đầu tiên của $1 vào hàng chờ.')
-        .replace(/^Imported (\d+) file(s?)$/,'Đã nhập $1 tệp')
+        .replace(/Imported (\d+) files?/,'Đã nhập $1 tệp')
+        .replace(/Reused (\d+) recordings?/,'Dùng lại $1 bản quay')
         .replace(/^Caption correction saved\. Make an updated cut to review it\.$/,'Đã lưu phụ đề. Hãy tạo bản dựng mới để xem lại.')
         .replace(/^Shot choice saved\. Make an updated cut to review it\.$/,'Đã lưu cảnh. Hãy tạo bản dựng mới để xem lại.')
         .replace(/^Entire take restored\. Make a new cut to review it\.$/,'Đã khôi phục toàn bộ bản quay. Hãy tạo bản dựng mới để xem lại.')

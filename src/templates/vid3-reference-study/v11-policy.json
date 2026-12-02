@@ -1,0 +1,32 @@
+{
+  "profile": "qtc-bank-v11@1.0.0",
+  "assets": {
+    "base": "66b5dd81fe91b2bfa708c42baccedbfe68deda6bd1d94d4f4938372e8a079752",
+    "presenter": "48aa1c7a501f5bb110a5f3a9c2a29972191a36eb6b2c55bbf224d86b62e91bdf",
+    "identity": "44b0c6be74d21be5159dbe86912e640bd43536e93244c8d82ac0be337297cb6f",
+    "expenses": "28547c1c2fb4f4f446b13a0757e6af097e73834ec2a6acc9f262f71db3d248af",
+    "spread": "5fa0efa786403e056472098973e8beeb0727b5e64ae7fefb6f58e4c35d2977e0",
+    "office": "2ab763cd79b164ca6972a4a9504af1927598f2f8872570b76fc555a9c8b6000d",
+    "reference": "1d955bb3b79aa534581c913dfaa60c764c618c4fc0fdafc7d6134cb5489f57ed"
+  },
+  "editorial": {
+    "identity": [
+      "CEO của QuanTechCap",
+      "Quant Trading · Finance",
+      "Tiền",
+      "Định lượng",
+      "Toán học"
+    ],
+    "costs": [
+      "Nhân sự",
+      "Vận hành",
+      "Dự phòng rủi ro"
+    ],
+    "fx": "Quầy và bảng tỷ giá thật. Chờ footage hai bên trao ngoại tệ.",
+    "source": "https://audiovisual.ec.europa.eu/en/media/video/I-235565",
+    "credit": "© European Union, 2022. Excerpt from 04:08. Educational review only.",
+    "buyFrame": 1207,
+    "sellFrame": 1247,
+    "closeFromFrame": 1561
+  }
+}

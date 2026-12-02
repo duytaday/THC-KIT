@@ -1,0 +1,70 @@
+{
+  "episode": "vid3",
+  "scene_plan_sha256": "2ec9388924077d31ac38cdffd8512528c4b9b92aa11e8f792a9182489a747a24",
+  "rules": {
+    "opening": {
+      "at": "00:00–00:04.767",
+      "checks": [
+        "intro.frame_zero",
+        "intro.name",
+        "intro.brand",
+        "intro.role",
+        "intro.topic",
+        "intro.face",
+        "intro.finance_graphics",
+        "intro.soundtrack",
+        "intro.sound_transients"
+      ],
+      "instruction": "Re-time the visible name, brand, CEO and Quant Trading / Quant Finance lines and the recorded sound cues against V11 from frame zero."
+    },
+    "composition": {
+      "at": "entire episode",
+      "checks": [
+        "format",
+        "body.hook",
+        "body.captions",
+        "body.frozen_image",
+        "presenter.clearance."
+      ],
+      "review": "Verify caption text against the voice, mobile readability, face clearance, shot variation and absence of redundant labels including 'Ví dụ giả định' and 'Minh họa theo lời người nói'."
+    },
+    "demos": {
+      "at": "00:04.767–00:52.033",
+      "checks": [
+        "demo.coverage",
+        "spread.chart.",
+        "presenter.relative_width",
+        "cost.staff.",
+        "cost.ops.",
+        "cost.risk."
+      ],
+      "review": "Play demos at 1×. Verify words, units, chart scale, timing, readable holds, framing and keyword-specific motion. Check that the 5 percentage point spread is distinguished from net profit and that comparisons use the same principal."
+    },
+    "broll": {
+      "at": "episode cutaways, especially 00:40–00:43",
+      "checks": [
+        "fx.filmed_office.",
+        "fx.visual_event.",
+        "fx.encoded_sfx."
+      ],
+      "review": "Verify the cutaways depict the spoken actions. Source cleared footage showing both currencies changing hands for release. The Zagreb counter and rates board support an internal preview."
+    },
+    "sound": {
+      "at": "entire episode",
+      "checks": [
+        "intro.sound_transients",
+        "fx.encoded_sfx.",
+        "v11.close.audio"
+      ],
+      "review": "Listen through the exact hash at 1×. Check each transition, voice clarity, clicks, clipping and whether effects mask speech."
+    },
+    "cta": {
+      "at": "00:52.033–end",
+      "checks": [
+        "v11.close.all_frames",
+        "v11.close.audio"
+      ],
+      "instruction": "Restore V11's lead-in, portrait, comment/follow sequence, typography, bell and final hold on the original clock."
+    }
+  }
+}

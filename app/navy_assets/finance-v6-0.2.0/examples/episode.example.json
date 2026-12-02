@@ -1,0 +1,85 @@
+{
+  "template": "thc-qtc-finance-v6@0.2.0",
+  "kind": "SYNTHETIC_DEVELOPMENT_EXAMPLE",
+  "fps": 30,
+  "canvas": [
+    720,
+    1280
+  ],
+  "scenes": [
+    {
+      "id": "intro",
+      "component": "intro",
+      "headline": [
+        "TEMPLATE QTC NAVY",
+        "NỘI DUNG THEO TỪNG TẬP"
+      ],
+      "durationFrames": 143,
+      "props": {
+        "amountLabel": "80 triệu đồng",
+        "horizonLabel": "7 NĂM",
+        "endLabel": "7 NĂM SAU",
+        "name": "TÊN CREATOR",
+        "role": "CHỨC DANH",
+        "question": "Sức mua thay đổi thế nào?"
+      }
+    },
+    {
+      "id": "inflation",
+      "component": "inflation",
+      "headline": [
+        "TEMPLATE QTC NAVY",
+        "NỘI DUNG THEO TỪNG TẬP"
+      ],
+      "durationFrames": 600,
+      "props": {
+        "scenario": {
+          "principal": 80,
+          "rate": 0.06,
+          "years": 7
+        }
+      }
+    },
+    {
+      "id": "power",
+      "component": "purchasing_power",
+      "headline": [
+        "TEMPLATE QTC NAVY",
+        "NỘI DUNG THEO TỪNG TẬP"
+      ],
+      "durationFrames": 154,
+      "props": {
+        "scenario": {
+          "principal": 80,
+          "rate": 0.06,
+          "years": 7
+        }
+      }
+    },
+    {
+      "id": "return",
+      "component": "real_return",
+      "headline": [
+        "TEMPLATE QTC NAVY",
+        "NỘI DUNG THEO TỪNG TẬP"
+      ],
+      "durationFrames": 142,
+      "props": {}
+    },
+    {
+      "id": "cta",
+      "component": "cta",
+      "headline": [
+        "TEMPLATE QTC NAVY",
+        "NỘI DUNG THEO TỪNG TẬP"
+      ],
+      "durationFrames": 328,
+      "props": {
+        "question": [
+          "BẠN CÓ CÂU HỎI NÀO?",
+          "Để lại bình luận nhé"
+        ]
+      }
+    }
+  ]
+}

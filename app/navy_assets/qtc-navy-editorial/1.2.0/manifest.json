@@ -1,0 +1,17 @@
+{
+  "id": "qtc-navy-editorial@1.2.0",
+  "parent": "967ebdda7a9755cadcb0874ffffead9c28ec25d03a6017124e7eafbdda9614a8",
+  "stage": "candidate",
+  "catalog": {
+    "real-return": "development",
+    "cpi-source": "development"
+  },
+  "files": {
+    "index.html": "cba52230bb6c5fe73243bb0d9d2fdbc4e45f2c1f10524a5b891f4786ad283312"
+  },
+  "hyperframes": "0.9.33",
+  "inherited_files": {
+    "gsap.min.js": "3d1bea374ab1b703cc5c4105358eec63c4465efdc573931dc116e34a0a190c1b",
+    "real-return.js": "434a212225302f87957d8fc526c7c61d22671e0d7112774e287e985e55e9740f"
+  }
+}

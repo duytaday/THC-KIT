@@ -1,0 +1,27 @@
+{
+  "id": "qtc-v11-flow@1.0.0",
+  "reference": "D:/Video editing/Talking head video editing skills/quantechcap/chatgpt create referenced videos/Talking_Head_Edit_v11_Demo_Sound_Design.mp4",
+  "files": {
+    "app/automarketing/v11_flow.py": "4e4ef7a0fd0520bfc2424f452c7d992053c0fb9fe9ac11d1194d977f11f3885f",
+    "app/automarketing/v11_series_body.py": "091758669d6596781968bbbf405920b29dd5143ab988507fda19bdcfa8155ad6",
+    "app/automarketing/identity_intro.py": "3ed26d5bbe8cc923bdca3fba015280827d9dcab3dfaa5c33c492f7c1aac5058e",
+    "app/automarketing/cta_component.py": "8713a1accda430698266d4139df36e75e69a530541a63b91b10a09d64a2e9d2a",
+    "app/automarketing/presenter_check.py": "832107b8670a5f1d82d8eb8e4979c8f259c27eb5103dc5124cde8810c73af569",
+    "app/navy_assets/v11-cta-1.0.0/component.json": "7950c5d7df58ec92bc899edb8c953e816511cdb19be63a9a694beb063505904c",
+    "app/navy_assets/v11-identity-1.0.0/component.json": "15306aaba2b79d8a2fa1714fa639c3cfd7b7c0c9febbb6c09cf47744184f66a0",
+    "app/navy_assets/face-qc/yunet.onnx": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+    "app/navy_assets/Inter-ExtraBold.ttf": "b0c78484c6c4ad3411774e13a23d8b420c22d116ba0fa6e0b482dd931058297a",
+    "app/navy_assets/Inter-Medium.ttf": "da8e4447f03d6b7b1db3db7553d54739760b7bb255531bff65c6f1b736f8f609",
+    "app/navy_assets/PlayfairDisplay-SemiboldItalic.ttf": "120491fc36f6fb99900bad9945539536d061f200dd26279d884201d1e6d6b4e8",
+    "app/navy_assets/qtc-navy-ai-v6-1.2.0/sfx/library.json": "fdf593f321ee983368fa8133ca619172e4fdcfb7fead0a1012e8f51eb8ff7065"
+  },
+  "editorial": {
+    "caption.verbatim": "Listen to the recording and verify wording and timing.",
+    "demo.clarity": "At 1x, confirm chart, labels and camera changes follow the spoken argument.",
+    "broll.meaning": "Check the action in each sourced shot against the sentence.",
+    "phone.readability": "On a phone, check faces, hook, CTA and caption legibility.",
+    "mix.listen": "Listen for masking, jumps in level and cue balance.",
+    "FULL_HUMAN_PLAYBACK": "Review the whole MP4 at 1x before release.",
+    "cta.intent": "Verify the CTA fits what was said, including any on-screen-only invitation to comment or follow."
+  }
+}

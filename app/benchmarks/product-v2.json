@@ -1,0 +1,772 @@
+{
+  "format": "thc-product-baseline/1",
+  "benchmark_version": 2,
+  "baseline": "thc-local-mvp",
+  "scope_change": {
+    "previous": 1,
+    "reason": "Tách kiểm prefix cục bộ khỏi việc đo cache của provider.",
+    "added": [
+      "learning.prefix"
+    ],
+    "removed": [],
+    "changed": [
+      "learning.cache"
+    ]
+  },
+  "suites": {
+    "smoke": {
+      "cases": [
+        "A"
+      ],
+      "max_wall_seconds": 300,
+      "paid_calls": 0
+    },
+    "core-e2e": {
+      "cases": [
+        "A",
+        "B",
+        "C"
+      ],
+      "max_wall_seconds": 300,
+      "paid_calls": 0
+    },
+    "context": {
+      "cases": [
+        "P"
+      ],
+      "max_wall_seconds": 30,
+      "paid_calls": 0
+    }
+  },
+  "journeys": [
+    {
+      "id": "reference-crop",
+      "title": "Reference → đoạn trích và crop",
+      "criteria": [
+        "source.fingerprint",
+        "reference.timing",
+        "excerpt.playable"
+      ]
+    },
+    {
+      "id": "scene-transfer",
+      "title": "Dựng thẻ → áp vào đoạn mới",
+      "criteria": [
+        "component.native",
+        "episode.transfer",
+        "review.editorial"
+      ]
+    },
+    {
+      "id": "release",
+      "title": "Cài → dựng tập thật → duyệt master",
+      "criteria": [
+        "source.project",
+        "episode.finance",
+        "feedback.revision",
+        "review.master",
+        "distribution.install"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "criterion_id": "source.fingerprint",
+      "feature_id": "sources",
+      "title": "Giữ nguồn tham chiếu",
+      "acceptance_condition": "Hash của nguồn và các mẫu hình đã giải mã khớp hồ sơ phân tích.",
+      "scope": "CORE",
+      "weight": 1,
+      "critical_gate": false,
+      "implementation_state": "IMPLEMENTED",
+      "dependency_ids": [],
+      "grader_type": "code",
+      "grader_version": "thc-style-code/1",
+      "requires_human_review": false,
+      "applicable_environments": [
+        "local-development"
+      ],
+      "benchmark_version": 2,
+      "required_checks": [
+        "A.source"
+      ],
+      "required_evidence": [
+        "MP4 nguồn, SHA và báo cáo mẫu"
+      ],
+      "case_id": "A",
+      "source": {
+        "path": "app/reverse_edit.py",
+        "anchor": "def run("
+      },
+      "dependency_paths": [
+        "app/style_quality_harness.py",
+        "app/style_quality.py",
+        "app/cli.py",
+        "examples/style-quality/development.json",
+        "examples/style-quality/contract.json",
+        "app/reverse_edit.py",
+        "app/reverse_extract.py",
+        "app/engine/references.py",
+        "app/engine/media.py"
+      ],
+      "next_action": "",
+      "style_pack": null
+    },
+    {
+      "criterion_id": "source.project",
+      "feature_id": "sources",
+      "title": "Nhập nguồn vào dự án",
+      "acceptance_condition": "Recording và kịch bản giữ đúng ID qua upload, nhập lại và mở dự án lần nữa. Kiểm riêng logo, ảnh, PDF và B-roll.",
+      "scope": "CORE",
+      "weight": 1,
+      "critical_gate": false,
+      "implementation_state": "IMPLEMENTED",
+      "dependency_ids": [],
+      "grader_type": "manual",
+      "grader_version": "thc-product-benchmark/1",
+      "requires_human_review": false,
+      "applicable_environments": [
+        "target-release"
+      ],
+      "benchmark_version": 2,
+      "required_checks": [],
+      "required_evidence": [
+        "Log upload + CLI, ID và danh sách nguồn"
+      ],
+      "case_id": null,
+      "source": {
+        "path": "app/headless.py",
+        "anchor": "def import_file("
+      },
+      "dependency_paths": [
+        "app/headless.py"
+      ],
+      "next_action": "Chạy ca nhập dự án trên đúng gói phát hành.",
+      "style_pack": null
+    },
+    {
+      "criterion_id": "reference.timing",
+      "feature_id": "reference",
+      "title": "Nhận biết motion trong một shot",
+      "acceptance_condition": "Đo đúng entry, exit và các mẫu vị trí đã khai của fixture chuyển động.",
+      "scope": "CORE",
+      "weight": 1,
+      "critical_gate": false,
+      "implementation_state": "IMPLEMENTED",
+      "dependency_ids": [
+        "source.fingerprint"
+      ],
+      "grader_type": "code",
+      "grader_version": "thc-style-code/1",
+      "requires_human_review": false,
+      "applicable_environments": [
+        "local-development"
+      ],
+      "benchmark_version": 2,
+      "required_checks": [
+        "A.motion"
+      ],
+      "required_evidence": [
+        "Frame mẫu và kết quả đo"
+      ],
+      "case_id": "A",
+      "source": {
+        "path": "app/style_quality_harness.py",
+        "anchor": "def extraction("
+      },
+      "dependency_paths": [
+        "app/style_quality_harness.py",
+        "app/style_quality.py",
+        "app/cli.py",
+        "examples/style-quality/development.json",
+        "examples/style-quality/contract.json",
+        "app/reverse_edit.py",
+        "app/reverse_extract.py",
+        "app/engine/references.py",
+        "app/engine/media.py"
+      ],
+      "next_action": "",
+      "style_pack": null
+    },
+    {
+      "criterion_id": "excerpt.playable",
+      "feature_id": "excerpt",
+      "title": "Xuất đoạn và crop tham chiếu",
+      "acceptance_condition": "Clip phát được, còn audio tail và PTS nguồn. Crop giữ nền được ghi đúng loại.",
+      "scope": "CORE",
+      "weight": 1,
+      "critical_gate": true,
+      "implementation_state": "IMPLEMENTED",
+      "dependency_ids": [
+        "source.fingerprint"
+      ],
+      "grader_type": "code",
+      "grader_version": "thc-style-code/1",
+      "requires_human_review": false,
+      "applicable_environments": [
+        "local-development"
+      ],
+      "benchmark_version": 2,
+      "required_checks": [
+        "A.excerpt",
+        "A.crop"
+      ],
+      "required_evidence": [
+        "Hai MP4 và catalog"
+      ],
+      "case_id": "A",
+      "source": {
+        "path": "app/reverse_extract.py",
+        "anchor": "def run("
+      },
+      "dependency_paths": [
+        "app/style_quality_harness.py",
+        "app/style_quality.py",
+        "app/cli.py",
+        "examples/style-quality/development.json",
+        "examples/style-quality/contract.json",
+        "app/reverse_edit.py",
+        "app/reverse_extract.py",
+        "app/engine/references.py",
+        "app/engine/media.py"
+      ],
+      "next_action": "",
+      "style_pack": null
+    },
+    {
+      "criterion_id": "component.native",
+      "feature_id": "component",
+      "title": "Dựng lại thẻ theo dữ liệu",
+      "acceptance_condition": "Thẻ hiện và giải mã được với hai payload đã khai; biên nhận ghim nguồn, transcript, payload và MP4.",
+      "scope": "CORE",
+      "weight": 1,
+      "critical_gate": true,
+      "implementation_state": "IMPLEMENTED",
+      "dependency_ids": [],
+      "grader_type": "code",
+      "grader_version": "thc-style-code/1",
+      "requires_human_review": false,
+      "applicable_environments": [
+        "local-development"
+      ],
+      "benchmark_version": 2,
+      "required_checks": [
+        "B.render-before",
+        "B.render-after"
+      ],
+      "required_evidence": [
+        "Hai MP4 thẻ và biên nhận"
+      ],
+      "case_id": "B",
+      "source": {
+        "path": "app/nct_scene.py",
+        "anchor": "def main("
+      },
+      "dependency_paths": [
+        "app/style_quality_harness.py",
+        "app/style_quality.py",
+        "app/cli.py",
+        "examples/style-quality/development.json",
+        "examples/style-quality/contract.json",
+        "app/nct_scene.py",
+        "app/engine/media.py",
+        "app/fonts/DejaVuSans-Bold.ttf"
+      ],
+      "next_action": "",
+      "style_pack": "Người Cầm Tiền"
+    },
+    {
+      "criterion_id": "style.lock",
+      "feature_id": "styles",
+      "title": "Khóa phiên bản style pack",
+      "acceptance_condition": "Ứng viên đúng component, được ký và khóa một lần bằng chính sách của workspace thật.",
+      "scope": "RELEASE",
+      "weight": 1,
+      "critical_gate": true,
+      "implementation_state": "IMPLEMENTED",
+      "dependency_ids": [],
+      "grader_type": "manual",
+      "grader_version": "thc-product-benchmark/1",
+      "requires_human_review": true,
+      "applicable_environments": [
+        "target-release"
+      ],
+      "benchmark_version": 2,
+      "required_checks": [],
+      "required_evidence": [
+        "Phiếu đánh giá độc lập, hai chữ ký, phiên bản đã khóa"
+      ],
+      "case_id": null,
+      "source": {
+        "path": "app/style_promotion.py",
+        "anchor": "def dispatch("
+      },
+      "dependency_paths": [
+        "app/style_promotion.py"
+      ],
+      "next_action": "Thiết lập người đánh giá độc lập và khóa một pack thật.",
+      "style_pack": null
+    },
+    {
+      "criterion_id": "episode.transfer",
+      "feature_id": "episode",
+      "title": "Áp thẻ vào câu của tập mới",
+      "acceptance_condition": "Số liệu đổi theo đầu vào mới, mốc lấy từ tập mới và vùng ảnh được render khác.",
+      "scope": "CORE",
+      "weight": 1,
+      "critical_gate": false,
+      "implementation_state": "IMPLEMENTED",
+      "dependency_ids": [
+        "component.native"
+      ],
+      "grader_type": "code",
+      "grader_version": "thc-style-code/1",
+      "requires_human_review": false,
+      "applicable_environments": [
+        "local-development"
+      ],
+      "benchmark_version": 2,
+      "required_checks": [
+        "B.transfer"
+      ],
+      "required_evidence": [
+        "MP4 trước/sau, biên nhận và đo vùng ảnh"
+      ],
+      "case_id": "B",
+      "source": {
+        "path": "app/style_quality_harness.py",
+        "anchor": "def transfer("
+      },
+      "dependency_paths": [
+        "app/style_quality_harness.py",
+        "app/style_quality.py",
+        "app/cli.py",
+        "examples/style-quality/development.json",
+        "examples/style-quality/contract.json",
+        "app/nct_scene.py",
+        "app/engine/media.py",
+        "app/fonts/DejaVuSans-Bold.ttf"
+      ],
+      "next_action": "",
+      "style_pack": "Người Cầm Tiền"
+    },
+    {
+      "criterion_id": "episode.finance",
+      "feature_id": "episode",
+      "title": "Dựng đủ tập Finance",
+      "acceptance_condition": "Hai tập thật có nguồn và một tập thiếu demo ra đúng hai bản xem và một draft có pickup.",
+      "scope": "RELEASE",
+      "weight": 1,
+      "critical_gate": true,
+      "implementation_state": "IMPLEMENTED",
+      "dependency_ids": [],
+      "grader_type": "manual",
+      "grader_version": "thc-product-benchmark/1",
+      "requires_human_review": false,
+      "applicable_environments": [
+        "target-release"
+      ],
+      "benchmark_version": 2,
+      "required_checks": [],
+      "required_evidence": [
+        "Ba MP4, bản ghi chọn nguồn và pickup"
+      ],
+      "case_id": null,
+      "source": {
+        "path": "app/finance_style2.py",
+        "anchor": "def apply("
+      },
+      "dependency_paths": [
+        "app/finance_style2.py"
+      ],
+      "next_action": "Chạy cùng bản cài với hai tập đủ nguồn và một tập thiếu demo.",
+      "style_pack": "Finance Style 2"
+    },
+    {
+      "criterion_id": "render.mix",
+      "feature_id": "audio",
+      "title": "Ảnh, tiếng và đồng bộ trên master",
+      "acceptance_condition": "MP4 đầy đủ được giải mã, voice và SFX đúng điểm, lời nghe rõ, mix đạt profile đã khai.",
+      "scope": "RELEASE",
+      "weight": 1,
+      "critical_gate": false,
+      "implementation_state": "IMPLEMENTED",
+      "dependency_ids": [],
+      "grader_type": "manual",
+      "grader_version": "thc-product-benchmark/1",
+      "requires_human_review": true,
+      "applicable_environments": [
+        "target-release"
+      ],
+      "benchmark_version": 2,
+      "required_checks": [],
+      "required_evidence": [
+        "MP4, QC và kết quả nghe"
+      ],
+      "case_id": null,
+      "source": {
+        "path": "app/qc_bridge.py",
+        "anchor": "def prepare_export("
+      },
+      "dependency_paths": [
+        "app/qc_bridge.py"
+      ],
+      "next_action": "Nghe và đo bản phối của chính tập thử thật.",
+      "style_pack": null
+    },
+    {
+      "criterion_id": "feedback.revision",
+      "feature_id": "feedback",
+      "title": "Thay demo giữ nguyên preset",
+      "acceptance_condition": "Xuất revision mới sau khi thay demo, chạy lại cùng yêu cầu giữ số lượng export, phiếu cũ bị từ chối.",
+      "scope": "CORE",
+      "weight": 1,
+      "critical_gate": true,
+      "implementation_state": "IMPLEMENTED",
+      "dependency_ids": [],
+      "grader_type": "code",
+      "grader_version": "thc-style-code/1",
+      "requires_human_review": false,
+      "applicable_environments": [
+        "local-development"
+      ],
+      "benchmark_version": 2,
+      "required_checks": [
+        "C.revision"
+      ],
+      "required_evidence": [
+        "Hai MP4 và biên nhận thay cảnh"
+      ],
+      "case_id": "C",
+      "source": {
+        "path": "app/style_quality_trajectory.py",
+        "anchor": "def execute_external("
+      },
+      "dependency_paths": [
+        "app/style_quality_harness.py",
+        "app/style_quality.py",
+        "app/cli.py",
+        "examples/style-quality/development.json",
+        "examples/style-quality/contract.json",
+        "app/style_quality_trajectory.py",
+        "app/workspace.py",
+        "app/headless.py",
+        "app/series_studio.py",
+        "app/series_library.py",
+        "app/finance_style2.py",
+        "app/engine/",
+        "app/motion_render.py",
+        "app/qc_bridge.py",
+        "app/revision_cache.py",
+        "app/fonts/DejaVuSans-Bold.ttf",
+        "talking-head-qc/tools/"
+      ],
+      "next_action": "",
+      "style_pack": null
+    },
+    {
+      "criterion_id": "feedback.compare",
+      "feature_id": "feedback",
+      "title": "So A/B/C trên cùng timecode",
+      "acceptance_condition": "Ba bản có thay đổi chủ đích và chuyển qua lại ở cùng mốc trong UI.",
+      "scope": "CORE",
+      "weight": 1,
+      "critical_gate": false,
+      "implementation_state": "IMPLEMENTED",
+      "dependency_ids": [],
+      "grader_type": "manual",
+      "grader_version": "thc-product-benchmark/1",
+      "requires_human_review": false,
+      "applicable_environments": [
+        "target-release"
+      ],
+      "benchmark_version": 2,
+      "required_checks": [],
+      "required_evidence": [
+        "ID ba bản, kịch bản A/B/C và ca browser"
+      ],
+      "case_id": null,
+      "source": {
+        "path": "app/ui/app.js",
+        "anchor": "comparison"
+      },
+      "dependency_paths": [
+        "app/ui/app.js"
+      ],
+      "next_action": "Thử ba biến thể có khác biệt trên bản cài.",
+      "style_pack": null
+    },
+    {
+      "criterion_id": "reliability.recovery",
+      "feature_id": "reliability",
+      "title": "Cài và chạy tiếp job",
+      "acceptance_condition": "Đóng phiên, mở lại đúng workspace, tiếp tục encode và gửi lại giữ một bản xuất.",
+      "scope": "RELEASE",
+      "weight": 1,
+      "critical_gate": true,
+      "implementation_state": "IMPLEMENTED",
+      "dependency_ids": [],
+      "grader_type": "manual",
+      "grader_version": "thc-product-benchmark/1",
+      "requires_human_review": false,
+      "applicable_environments": [
+        "target-release"
+      ],
+      "benchmark_version": 2,
+      "required_checks": [],
+      "required_evidence": [
+        "Log worker và số bản xuất trên máy sạch"
+      ],
+      "case_id": null,
+      "source": {
+        "path": "app/headless.py",
+        "anchor": "def finish_master("
+      },
+      "dependency_paths": [
+        "app/headless.py"
+      ],
+      "next_action": "Chạy ca đóng/mở và nộp trùng từ ZIP trên máy Windows sạch.",
+      "style_pack": null
+    },
+    {
+      "criterion_id": "review.editorial",
+      "feature_id": "review",
+      "title": "Xem và nghe đúng master",
+      "acceptance_condition": "Đối chiếu dữ kiện, caption, bố cục, motion, CTA và voice/SFX ở 1× trên đúng MP4.",
+      "scope": "CORE",
+      "weight": 1,
+      "critical_gate": true,
+      "implementation_state": "IMPLEMENTED",
+      "dependency_ids": [],
+      "grader_type": "code",
+      "grader_version": "thc-style-code/1",
+      "requires_human_review": true,
+      "applicable_environments": [
+        "local-development"
+      ],
+      "benchmark_version": 2,
+      "required_checks": [
+        "B.editorial"
+      ],
+      "required_evidence": [
+        "SHA MP4, timecode và phiếu người xem/nghe"
+      ],
+      "case_id": "B",
+      "source": {
+        "path": "app/style_quality_harness.py",
+        "anchor": "B.editorial"
+      },
+      "dependency_paths": [
+        "app/style_quality_harness.py",
+        "app/style_quality.py",
+        "app/cli.py",
+        "examples/style-quality/development.json",
+        "examples/style-quality/contract.json",
+        "app/nct_scene.py",
+        "app/engine/media.py",
+        "app/fonts/DejaVuSans-Bold.ttf"
+      ],
+      "next_action": "Duyệt nội dung trên footage thật có quyền trong tập development.",
+      "style_pack": null
+    },
+    {
+      "criterion_id": "review.master",
+      "feature_id": "review",
+      "title": "Duyệt đúng bản xuất",
+      "acceptance_condition": "Xác nhận master mới có phiếu gắn đúng SHA, revision và người duyệt.",
+      "scope": "RELEASE",
+      "weight": 1,
+      "critical_gate": true,
+      "implementation_state": "IMPLEMENTED",
+      "dependency_ids": [],
+      "grader_type": "manual",
+      "grader_version": "thc-product-benchmark/1",
+      "requires_human_review": true,
+      "applicable_environments": [
+        "target-release"
+      ],
+      "benchmark_version": 2,
+      "required_checks": [],
+      "required_evidence": [
+        "Phiếu thực và SHA MP4"
+      ],
+      "case_id": null,
+      "source": {
+        "path": "app/workspace.py",
+        "anchor": "def review("
+      },
+      "dependency_paths": [
+        "app/workspace.py"
+      ],
+      "next_action": "Ghi quyết định xem/nghe trên chính master của ca nghiệm thu.",
+      "style_pack": null
+    },
+    {
+      "criterion_id": "distribution.install",
+      "feature_id": "distribution",
+      "title": "Người dùng mới hoàn tất trên bản cài",
+      "acceptance_condition": "Từ một máy sạch, cài, nhập, dựng, mở Outputs và phục hồi project theo hướng dẫn.",
+      "scope": "RELEASE",
+      "weight": 1,
+      "critical_gate": true,
+      "implementation_state": "IMPLEMENTED",
+      "dependency_ids": [],
+      "grader_type": "manual",
+      "grader_version": "thc-product-benchmark/1",
+      "requires_human_review": false,
+      "applicable_environments": [
+        "target-release"
+      ],
+      "benchmark_version": 2,
+      "required_checks": [],
+      "required_evidence": [
+        "Biên nhận gói, máy sạch và video thao tác"
+      ],
+      "case_id": null,
+      "source": {
+        "path": "app/build_release.py",
+        "anchor": "def validate_modules("
+      },
+      "dependency_paths": [
+        "app/build_release.py"
+      ],
+      "next_action": "Chạy hướng dẫn từ đầu trên Windows chưa cài THC.",
+      "style_pack": null
+    },
+    {
+      "criterion_id": "learning.rag",
+      "feature_id": "learning",
+      "title": "Truy xuất style đúng creator",
+      "acceptance_condition": "Các case giữa hai creator kiểm chỉ lựa chọn đã duyệt, đúng chủ đề và có nguồn.",
+      "scope": "OPTIONAL",
+      "weight": 1,
+      "critical_gate": false,
+      "implementation_state": "IMPLEMENTED",
+      "dependency_ids": [],
+      "grader_type": "manual",
+      "grader_version": "thc-product-benchmark/1",
+      "requires_human_review": false,
+      "applicable_environments": [
+        "target-release"
+      ],
+      "benchmark_version": 2,
+      "required_checks": [],
+      "required_evidence": [
+        "Biên nhận phạm vi RAG hai creator"
+      ],
+      "case_id": null,
+      "source": {
+        "path": "app/series_studio.py",
+        "anchor": "def render_round("
+      },
+      "dependency_paths": [
+        "app/series_studio.py"
+      ],
+      "next_action": "Thêm ca đối chứng giữa hai creator.",
+      "style_pack": null
+    },
+    {
+      "criterion_id": "learning.prefix",
+      "feature_id": "learning",
+      "title": "Prefix ổn định khi đổi tập",
+      "acceptance_condition": "Serialize yêu cầu cũ và tập mới. Prefix giữ nguyên, hash yêu cầu đổi và khởi động lại giữ cùng identity.",
+      "scope": "OPTIONAL",
+      "weight": 1,
+      "critical_gate": false,
+      "implementation_state": "IMPLEMENTED",
+      "dependency_ids": [],
+      "grader_type": "code",
+      "grader_version": "thc-product-benchmark/1",
+      "requires_human_review": false,
+      "applicable_environments": [
+        "local-development"
+      ],
+      "benchmark_version": 2,
+      "required_checks": [
+        "P.prefix"
+      ],
+      "required_evidence": [
+        "Hash yêu cầu, hash phần prefix và kết quả kiểm qua tiến trình mới"
+      ],
+      "case_id": "P",
+      "source": {
+        "path": "app/request_observability.py",
+        "anchor": "cache="
+      },
+      "dependency_paths": [
+        "app/cache_probe.py",
+        "app/motion_learning.py",
+        "app/request_observability.py",
+        "app/motion_specs.py"
+      ],
+      "next_action": "Chạy bộ kiểm Context.",
+      "style_pack": null
+    },
+    {
+      "criterion_id": "learning.cache",
+      "feature_id": "learning",
+      "title": "Cache thực tế của provider",
+      "acceptance_condition": "Đo cold và warm từ telemetry của provider đang dùng, gắn đúng các lượt gửi.",
+      "scope": "OPTIONAL",
+      "weight": 1,
+      "critical_gate": false,
+      "implementation_state": "IMPLEMENTED",
+      "dependency_ids": [
+        "learning.prefix"
+      ],
+      "grader_type": "manual",
+      "grader_version": "thc-product-benchmark/1",
+      "requires_human_review": false,
+      "applicable_environments": [
+        "target-release"
+      ],
+      "benchmark_version": 2,
+      "required_checks": [],
+      "required_evidence": [
+        "Provider, model, mã lượt gửi và số token cache từ telemetry"
+      ],
+      "case_id": null,
+      "source": {
+        "path": "app/request_observability.py",
+        "anchor": "cache="
+      },
+      "dependency_paths": [
+        "app/request_observability.py"
+      ],
+      "next_action": "Cần provider có telemetry. Hiệu lực prefix đã đo ở tiêu chí riêng.",
+      "style_pack": null
+    },
+    {
+      "criterion_id": "learning.adapter",
+      "feature_id": "learning",
+      "title": "So adapter và baseline",
+      "acceptance_condition": "So cùng mẫu độc lập, báo số lượng, lỗi anchor và đánh giá chất lượng.",
+      "scope": "OPTIONAL",
+      "weight": 1,
+      "critical_gate": false,
+      "implementation_state": "IMPLEMENTED",
+      "dependency_ids": [],
+      "grader_type": "manual",
+      "grader_version": "thc-product-benchmark/1",
+      "requires_human_review": true,
+      "applicable_environments": [
+        "target-release"
+      ],
+      "benchmark_version": 2,
+      "required_checks": [],
+      "required_evidence": [
+        "Bảng cặp cùng baseline và phiếu độc lập"
+      ],
+      "case_id": null,
+      "source": {
+        "path": "app/video_benchmark.py",
+        "anchor": "def paired_summary("
+      },
+      "dependency_paths": [
+        "app/video_benchmark.py"
+      ],
+      "next_action": "Thu thập cặp đánh giá độc lập trước khi tính cải thiện.",
+      "style_pack": null
+    }
+  ]
+}

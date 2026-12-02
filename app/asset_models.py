@@ -72,9 +72,32 @@ def _train(root,run_id,python,*,resume=False,stop_after=None):
         if resume:return dict(**entry,replayed=True)
         raise ValueError('Keep completed checkpoints; prepare a new recipe instead of retraining in place')
     if entry['state']=='training' and not resume:raise ValueError('Use explicit resume for the same interrupted candidate')
-    update(root,run_id,dict(state='training',started=time.time()))
+    from storage import MIB, capacity
+    # The local rank-4 recipe saves every step. Reserve for its adapter and optimizer
+    # together with one additional final adapter. Model weights are already local.
+    remaining = max(1, min(config['recipe']['steps'], stop_after or config['recipe']['steps'])
+                    - (entry.get('actual_steps', 0) if resume else 0))
+    estimate = (remaining + 1) * 32 * MIB
+    with Lease(Path(root)/'models/registry.lock'):
+        current = registry(root)
+        entry = current['runs'][run_id]
+        reserved = sum(run.get('storage_reservation', 0) for rid, run in current['runs'].items() if rid != run_id)
+        space = capacity(folder, estimate, reserved)
+        blocked = space['shortfall_bytes'] > 0
+        entry.update(state='BLOCKED_STORAGE' if blocked else 'training',
+                     storage=space, storage_reservation=0 if blocked else estimate)
+        if not blocked:
+            entry['started'] = time.time()
+        current['revision'] += 1
+        asset_learning.write(Path(root)/'models/registry.json', current)
+    if blocked:
+        return dict(status='BLOCKED_STORAGE', training_completed=False, storage=space,
+                    reason='Reserve 512 MiB plus 32 MiB per planned checkpoint and final adapter.')
     request=dict(action='train',folder=str(folder),resume=resume,stop_after=stop_after)
-    proc=subprocess.run([str(python),str(worker)],input=json.dumps(request).encode(),capture_output=True,timeout=1800,env={**os.environ,'PYTHONPATH':str(Path(__file__).parent)},**media.launch_options())
+    try:
+        proc=subprocess.run([str(python),str(worker)],input=json.dumps(request).encode(),capture_output=True,timeout=1800,env={**os.environ,'PYTHONPATH':str(Path(__file__).parent)},**media.launch_options())
+    finally:
+        update(root,run_id,dict(storage_reservation=0))
     (folder/('resume.stderr.log' if resume else 'train.stderr.log')).write_bytes(proc.stderr)
     try:result=json.loads(proc.stdout)
     except ValueError:result=dict(status='FAILED',error='Worker did not return bounded JSON; inspect local stderr')

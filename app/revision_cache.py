@@ -23,7 +23,7 @@ def signature(plan):
 
 def eligible(previous,current,old_file,new_source):
     if previous['source_sha256']!=media.sha(new_source) or signature(previous['plan'])!=signature(current):return 'source_or_picture_plan_changed'
-    if any(current.get(k) for k in ('proof','motion_specs','branding','events','punches')) or current.get('music',{}).get('mode','off')!='off':return 'complex_picture_or_audio'
+    if any(current.get(k) for k in ('proof','motion_specs','branding','events','punches','finance_style2')) or current.get('music',{}).get('mode','off')!='off':return 'complex_picture_or_audio'
     if len(current.get('keep',[]))!=1 or current['keep'][0][0]!=0:return 'nonzero_or_multiple_source_spans'
     for dep in previous.get('dependencies',[]):
         if not Path(dep['path']).is_file() or media.sha(dep['path'])!=dep['sha256']:return 'renderer_or_dependency_changed'

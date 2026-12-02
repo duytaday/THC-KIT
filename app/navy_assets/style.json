@@ -1,0 +1,76 @@
+{
+  "id": "qtc-navy-editorial@1.0.0",
+  "origin": {
+    "zip_sha256": "e71a628aab72f5a5afae50e4b770385015c66fd5600f4e6ab55e0d0d964d876e",
+    "mp4_sha256": "1ff091c29744524f7f779df83d1038e720bc7d845d217fcac3e4d1aed31e238c",
+    "basis": "V6 archive and 193 checksums verified; component parity requires frame comparison"
+  },
+  "canvas": [
+    720,
+    1280
+  ],
+  "fps": 30,
+  "palette": {
+    "navy": "#07182e",
+    "ice": "#89c8ff",
+    "white": "#f5f7fb",
+    "muted": "#b4c4d8",
+    "line": "#355776",
+    "verified_source": "#efd18b"
+  },
+  "fonts": {
+    "Inter-Medium.ttf": "da8e4447f03d6b7b1db3db7553d54739760b7bb255531bff65c6f1b736f8f609",
+    "Inter-ExtraBold.ttf": "b0c78484c6c4ad3411774e13a23d8b420c22d116ba0fa6e0b482dd931058297a",
+    "PlayfairDisplay-SemiboldItalic.ttf": "120491fc36f6fb99900bad9945539536d061f200dd26279d884201d1e6d6b4e8"
+  },
+  "type": {
+    "headline": 37,
+    "leading": 42,
+    "heading_weight": 800,
+    "label_weight": 500,
+    "emphasis_weight": 600,
+    "min_body": 30,
+    "min_footnote": 25
+  },
+  "layout": {
+    "hook_height": 215,
+    "text_width": 590,
+    "demo": [
+      50,
+      250,
+      630,
+      950
+    ],
+    "circle": [
+      350,
+      1088,
+      108
+    ]
+  },
+  "motion": {
+    "reveal_frames": 12,
+    "curve": "cubic-out",
+    "transition_range_frames": [
+      12,
+      14
+    ]
+  },
+  "audio": {
+    "sample_rate": 48000,
+    "target_lufs": -15.75,
+    "range_lufs": [
+      -16,
+      -15
+    ],
+    "max_dbtp": -1.8,
+    "click_sha256": "60e4806bf4468b4d96faee0df8e1a82183a46b8a51f7900d5d965277c1d181a1",
+    "click_peak_sample": 173,
+    "click_gain": 0.1
+  },
+  "catalog": {
+    "presenter": "development",
+    "headline": "development",
+    "compound": "development",
+    "cta": "development"
+  }
+}

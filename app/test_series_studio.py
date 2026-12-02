@@ -78,6 +78,39 @@ class SeriesTests(unittest.TestCase):
     def test_unsupported_native_zoom_is_not_saved_as_running_feature(self):
         with self.assertRaises(ValueError):lib.params({'zoom_strength':.3})
 
+    def test_scene_assembly_uses_exclusive_frame_boundaries(self):
+        with patch('engine.media.sha', return_value='same-take'):
+            for start_frame in (1243, 1242):
+                with self.subTest(start_frame=start_frame):
+                    ws = self.ws()
+                    ws.artifacts = SimpleNamespace(_check_job=lambda job: None)
+                    ws.data['assets']['j'] = {'path': 'current-take.mp4'}
+                    ws.data['jobs']['j'] = {'id': 'j', 'revision': 1, 'settings': {'script': 'same script'}}
+                    early = {'source_start': 868 / 30, 'source_end': 868 / 30 + 375 / 30}
+                    later = {'source_start': start_frame / 30, 'source_end': 1624 / 30}
+                    self.assertGreater(early['source_end'], later['source_start'])
+                    rounds = lib.migrate(ws)['rounds']
+                    for key, entry in (('early', early), ('later', later)):
+                        rounds[key] = dict(id=key, job='j', revision=1, source_sha256='same-take',
+                                           choices=[{'choice': 'A'}], variants={'A': {'label': 'A'}},
+                                           plans={'A': {'motion_specs': [entry], 'proof': [], 'events': []}},
+                                           beat={'id': key}, reference=[], pickup=None)
+
+                    if start_frame == 1242:
+                        with self.assertRaisesRegex(ValueError, 'overlap'):
+                            studio.apply_choices(ws, {'rounds': ['later', 'early'], 'revision': 1})
+                        self.assertEqual(ws.data['jobs']['j']['revision'], 1)
+                    else:
+                        result = studio.apply_choices(ws, {'rounds': ['later', 'early'], 'revision': 1})
+                        self.assertEqual(result['revision'], 2)
+                        plan = {'proof': [], 'events': []}
+                        studio.assemble(ws, 'j', plan)
+                        self.assertEqual(plan['motion_specs'], [later, early])
+                        conflicting = {'source_start': (start_frame - 1) / 30, 'source_end': start_frame / 30}
+                        plan = {'motion_specs': [conflicting], 'proof': [], 'events': []}
+                        with self.assertRaisesRegex(ValueError, 'overlap'):
+                            studio.assemble(ws, 'j', plan)
+
     def test_demo_entrances_fit_before_contact_without_moving_source_anchors(self):
         ws=self.ws();host=dict(id='j',duration=12,path='host.mp4');ws.data['assets']['a']={'path':'demo.mp4'}
         proof=dict(asset='a',offset=0,target=.5,contact=1.2,result=2,target_roi=[80,180,240,70],result_roi=[80,300,540,90])

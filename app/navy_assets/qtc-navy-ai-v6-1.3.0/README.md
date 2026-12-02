@@ -1,0 +1,8 @@
+# QTC Navy V6 1.3 · Dựng cho màn hình dọc
+
+Chạy `python app/navy_assets/qtc-navy-ai-v6-1.3.0/render.py <thư-mục-tập>/episode.json` từ checkout THC. Render dùng recording gốc, phụ đề có timestamp và tài sản có mã băm. Mức âm, cue và tỷ lệ 50% demo kế thừa bản 1.2.
+
+1. **Đặt chân dung.** Kiểm khung đầu, giữa và cuối intro trên recording. Điền `props.safeCamera` theo khuôn mặt của tập. Trên canvas 720 × 1280, ô chân dung intro ở x=101, y=193, rộng 396 và cao 391. Vẽ thẻ, đồng hồ và đường nối dưới ô, dùng nhịp của V6. Biên và khung tròn của các cảnh được khai trong `style.json`.
+2. **Chọn hình theo lời.** Dùng sơ đồ ví → ngân hàng → người vay cho luồng tín dụng. Dùng hai thanh chung thang đo cho chênh lệch lãi. Với chi phí, ghép người, chứng từ, khiên dự phòng vào đúng mục. Hai tờ tiền và mũi tên thể hiện giao dịch ngoại hối; tên đồng tiền là ví dụ, chỉ hiển thị tỷ giá khi có số liệu của tập. Sơ đồ cuối nối các nguồn thu và chi phí tới kết quả. Ba mốc `reveal` tính từ đầu cảnh đồng bộ cả chuyển động và SFX.
+3. **Đặt chữ.** Vùng nội dung của preset là x=50–554 và y=90–972. Dành 166 px bên phải và 308 px dưới cho giao diện xem. Đây là biên thiết kế cho bản 720p. Mô tả TikTok khi người xem mở rộng có thể phủ cao hơn. Đặt caption trong ô x=52–552, y=858–968. Chia cụm theo nhịp nói, tối đa hai dòng, dùng font tiếng Việt đóng gói. Renderer gắn chữ vào MP4 và giữ SRT trong thư mục tập.
+4. **Kiểm bản xuất.** Quét các dải dành cho giao diện trên từng frame, đo sự xuất hiện của chữ tại trung điểm từng cue, đối chiếu ô mặt trong toàn bộ intro với recording, kiểm chuyển động presenter và 25 cue âm thanh của tập này. QC lỗi sẽ chặn bàn giao. Xem MP4 ở 1× trên điện thoại để duyệt crop, khả năng đọc và bản phối.

@@ -68,6 +68,41 @@ the kit. Preserve explicit paid-task confirmation flags for paid providers. Do
 not automatically publish or reuse an account login as authorization to publish.
 No cloud generation, paid task, provider login or publishing was tested here.
 
+## AutoVideo trong chiến dịch AMOS
+
+Mở PowerShell tại checkout AMOS. Khi chiến dịch đã có brief và chữ đăng cho từng kênh, chạy:
+
+```powershell
+.\AutoMarketing.cmd --workspace output/mpt-local-acceptance autovideo-mpt --campaign qtc-time-split --inputs output/mpt-local-acceptance/inputs.json
+```
+
+Ví dụ nội dung `inputs.json` cho một tập:
+
+```json
+{
+  "creative_id": "giai-thich-01",
+  "title": "Lúc dự đoán, bạn đã biết gì?",
+  "aspect": "9:16",
+  "video": "footage.mp4",
+  "audio": "loi-doc.wav",
+  "script": "kich-ban.txt",
+  "brief": "brief.md",
+  "captions": "phu-de.srt"
+}
+```
+
+Các đường dẫn tính từ file JSON. Chuẩn bị một clip hình đã chọn và một file giọng đọc đã căn thời gian. MoneyPrinterTurbo có thể lặp hoặc cắt hình để khớp độ dài âm thanh. Dùng `aspect` để chọn 9:16 hoặc 16:9. Có thể thêm `source_ids` từ brief chiến dịch và hồ sơ quyền sử dụng cho tư liệu. Cờ `--repo` chọn checkout MoneyPrinterTurbo tương thích với CLI local ở trên. Cờ `--uv` chỉ tới uv.exe nếu runtime nằm ngoài vị trí mặc định.
+
+Kết quả trả về phiên bản, SHA-256, đường dẫn MP4, dashboard và báo cáo QC. Mở thư mục phiên bản để lấy MP4, thumbnail, SRT hoặc chữ đăng. Gửi lại cùng đầu vào để nhận lại bản đã xác thực. Khi bộ dựng báo `REVISE`, mở `qc_report` để xem lỗi, sửa tư liệu rồi dựng phiên bản mới. Kiểm tra phiên bản cụ thể bằng lệnh:
+
+```powershell
+.\AutoMarketing.cmd --workspace output/mpt-local-acceptance autocheck --campaign qtc-time-split --version v-c0fe21a2a1cb61e1
+```
+
+Ca thử trên dùng biểu đồ và âm thử tự tạo. Video cho chiến dịch thật cần lời thu, bằng chứng nội dung và quyền sử dụng tư liệu của chính tập đó.
+
+Checkout đã kiểm thử yêu cầu cả chiều rộng và chiều cao của clip nguồn từ 480 px trở lên. Nếu nhận lỗi này, chọn nguồn gốc có độ phân giải phù hợp.
+
 ## Installation reproduction
 
 Clone the pinned user fork to a separate checkout, install uv, and run its locked

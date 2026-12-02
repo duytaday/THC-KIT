@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><style>
+@font-face{font-family:InterMedium;src:url(assets/Inter-Medium.ttf);font-weight:500}
+@font-face{font-family:InterBold;src:url(assets/Inter-ExtraBold.ttf);font-weight:800}
+@font-face{font-family:Playfair;src:url(assets/PlayfairDisplay-SemiboldItalic.ttf);font-style:italic;font-weight:600}
+*{margin:0}body,canvas{width:720px;height:532px;overflow:hidden}
+</style><script src="assets/gsap.min.js"></script></head><body>
+<main data-composition-id="main" data-start="0" data-duration="__DURATION__" data-fps="30" data-width="720" data-height="532">
+<canvas id="diagram" width="720" height="532" class="clip" data-start="0" data-duration="__DURATION__" data-track-index="0"></canvas></main>
+<script src="assets/real-return.js"></script><script>
+const spec=__SPEC__;
+const c=document.getElementById('diagram').getContext('2d');
+function paint(seconds){
+  c.fillStyle=spec.palette.navy;
+  c.fillRect(0,0,720,532);
+  drawRealReturn(Math.min(spec.frames-1,Math.max(0,Math.round(seconds*30))),{...spec,c});
+}
+const clock={seconds:0};
+const timeline=gsap.timeline({paused:true}).to(clock,{seconds:spec.frames/30,duration:spec.frames/30,ease:'none',onUpdate:()=>paint(clock.seconds)});
+window.__timelines={main:timeline};
+window.addEventListener('hf-seek',e=>paint(e.detail.time));
+Promise.all([document.fonts.load('500 25px InterMedium'),document.fonts.load('800 32px InterBold'),document.fonts.load('italic 600 50px Playfair')]).then(()=>paint(clock.seconds));
+</script></body></html>

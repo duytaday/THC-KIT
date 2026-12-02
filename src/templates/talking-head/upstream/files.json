@@ -1,0 +1,7 @@
+{
+  "headline, kinetic, pip, split": "ai-video-studio/engine/vertical.js (textLine, faceCircle, bubble_screen), portrait frame and prop adaptation",
+  "highlight, pop, karaoke": "template-tiktok/src/CaptionedVideo/Page.tsx (relative token intervals); OpenChatCut/src/captions/styles.ts (token emphasis); karaoke prefix is a THC variant",
+  "speaker, quote, bullet, number, bars, focus": "remotion-templates/templates/{lower-third,quote-card,animated-list,stat-counter,comparison-chart,text-highlight}.tsx (responsive redraws with episode props)",
+  "wave, topic": "template-audiogram/src/Audiogram/{Spectrum,AudioVizContainer,Main}.tsx (waveform port and compact title adaptation)",
+  "zoom": "THC continuous presenter track with eased entrance/exit"
+}

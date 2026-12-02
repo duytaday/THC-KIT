@@ -1,0 +1,272 @@
+{
+  "id": "thc-qtc-finance-v6",
+  "version": "0.2.0",
+  "domain": [
+    "finance",
+    "investment",
+    "quant_trading",
+    "quant_finance"
+  ],
+  "kind": "THC_ADAPTER_WORKFLOW_CONTRACT",
+  "executionStatus": "REQUIRES_THC_ADAPTER",
+  "brand": {
+    "name": "DƯƠNG QUANTECHCAP",
+    "role": "CEO QUỸ QUANTECHCAP",
+    "specialties": [
+      "ĐẦU TƯ",
+      "QUANT TRADING",
+      "QUANT FINANCE"
+    ],
+    "identityBasis": "USER_SUPPLIED",
+    "logo": "USER_ASSET_IF_PROVIDED"
+  },
+  "locked": [
+    "palette",
+    "fontFamilies",
+    "componentGeometry",
+    "animationVocabulary",
+    "sfxVocabulary",
+    "roleOrder"
+  ],
+  "episodeSpecific": [
+    "recordings",
+    "transcript",
+    "hookHeadline",
+    "demoData",
+    "evidence",
+    "broll",
+    "images",
+    "sourceAnchors",
+    "sceneDurations",
+    "ctaQuestion"
+  ],
+  "requiredRoleOrder": [
+    "introduction",
+    "demo",
+    "explanation",
+    "cta"
+  ],
+  "roles": [
+    {
+      "id": "introduction",
+      "components": [
+        "brand_intro"
+      ],
+      "defaultSeconds": 5,
+      "minimumSeconds": 4,
+      "originalVoiceStartSeconds": 0,
+      "requirements": [
+        "presenter",
+        "brand.name",
+        "brand.role",
+        "brand.specialties"
+      ],
+      "events": [
+        "identity",
+        "specialty_one",
+        "specialty_two",
+        "specialty_three"
+      ],
+      "voicePolicy": "Use original voice; identity can be on-screen only if not spoken."
+    },
+    {
+      "id": "demo",
+      "components": [
+        "chart_demo",
+        "cash",
+        "inflation",
+        "purchasing_power",
+        "real_return",
+        "fact"
+      ],
+      "requirements": [
+        "semanticFit",
+        "sourceAnchor",
+        "classification",
+        "supportingImages"
+      ],
+      "chartRequired": true,
+      "rule": "Use a chart only with meaningful approved data; if none exists, draft is allowed but master remains blocked. Never invent market observations."
+    },
+    {
+      "id": "explanation",
+      "components": [
+        "explain",
+        "real_return",
+        "purchasing_power"
+      ],
+      "requirements": [
+        "sourceAnchor",
+        "threeSteps",
+        "causalAccuracy"
+      ],
+      "rule": "Explain input, mechanism, consequence using the recording; repeat demo/explanation blocks if needed."
+    },
+    {
+      "id": "cta",
+      "components": [
+        "cta"
+      ],
+      "requirements": [
+        "approvedAction",
+        "originalVoiceAnchor"
+      ],
+      "events": [
+        "comment",
+        "follow"
+      ],
+      "defaultBell": "assets/sfx/doorbell.wav",
+      "rule": "No fabricated offer, performance promise, URL or spoken CTA."
+    }
+  ],
+  "broll": {
+    "placement": "INTERLEAVED_WITH_DEMO_AND_EXPLANATION",
+    "component": "broll",
+    "selectionFields": [
+      "keyword",
+      "transcriptSpan",
+      "concept",
+      "assetId",
+      "provenance",
+      "semanticFitReason"
+    ],
+    "minimumSemanticFit": 4,
+    "scoreScale": "1..5, human-validated rubric in WORKFLOW.md",
+    "forbiddenSubstitutions": [
+      "crypto chart for unrelated bank deposit claim",
+      "luxury footage implying guaranteed investment profits"
+    ],
+    "missingPolicy": "Keep presenter or draft placeholder; never claim a missing essential demo was supplied."
+  },
+  "camera": {
+    "realAngleSwitch": "Only synchronized genuine takes of the same content",
+    "singleRecording": "Crop and gentle zoom only",
+    "zoomRange": [
+      1,
+      1.15
+    ],
+    "anchor": "sentenceBoundary_or_explanationBeat",
+    "avoid": [
+      "faceCutoff",
+      "blurredUpscale",
+      "chartOcclusion",
+      "inventedNewPerspective"
+    ]
+  },
+  "audio": {
+    "source": "ORIGINAL_VOICE",
+    "sfxClock": "eventsFor(scene) + sceneStartFrame",
+    "transitionClock": "THC transition event",
+    "duckUnderVoice": true,
+    "initialHouseTargetLUFS": -16,
+    "initialHouseTruePeakCeilingDBTP": -1.8,
+    "fullListenRequiredPerNewExport": true,
+    "mixMeasurementRequired": true,
+    "music": "Optional supplied compatible asset; no music file bundled."
+  },
+  "hooks": [
+    {
+      "id": "preflight",
+      "trigger": "before_plan",
+      "checks": [
+        "requiredInputs",
+        "fonts",
+        "runtime",
+        "assetAvailability",
+        "assetProvenance"
+      ]
+    },
+    {
+      "id": "semantic",
+      "trigger": "after_plan",
+      "checks": [
+        "roleOrder",
+        "keywordConceptFit",
+        "componentFit",
+        "sourceAnchorOccurrence",
+        "noUnsupportedClaim"
+      ]
+    },
+    {
+      "id": "facts",
+      "trigger": "before_render",
+      "checks": [
+        "units",
+        "formula",
+        "historicalEvidence",
+        "hypotheticalLabel",
+        "noExampleDataLeak"
+      ]
+    },
+    {
+      "id": "timeline",
+      "trigger": "before_render",
+      "checks": [
+        "sameTimeMapForMotionAndSFX",
+        "readableHoldDuration",
+        "genuineCameraSource"
+      ]
+    },
+    {
+      "id": "visual_audio",
+      "trigger": "after_render",
+      "checks": [
+        "exportDecode",
+        "fontGlyphs",
+        "captionSafeArea",
+        "sourceOutputSync",
+        "sfxSync",
+        "voiceClarity",
+        "truePeak",
+        "loudness"
+      ]
+    },
+    {
+      "id": "review",
+      "trigger": "before_master",
+      "checks": [
+        "allRequiredContentPresent",
+        "humanWatchAndListenAt1x",
+        "reviewMatchesExportHash"
+      ]
+    }
+  ],
+  "lifecycle": [
+    "DRAFT",
+    "TECHNICAL_QC_PASS",
+    "NEEDS_REVIEW",
+    "APPROVED_MASTER"
+  ],
+  "changeInvalidation": {
+    "script": [
+      "plan",
+      "anchors",
+      "dependentScenes",
+      "audioMix",
+      "export",
+      "review"
+    ],
+    "demoAsset": [
+      "dependentScenes",
+      "adjacentTransitions",
+      "audioMix",
+      "export",
+      "review"
+    ],
+    "newExport": [
+      "humanWatchAndListenAt1x",
+      "review"
+    ]
+  },
+  "review": {
+    "technicalPassIsHumanApproval": false,
+    "minimumEditorialScore": 4,
+    "criticalFailuresAllowed": 0,
+    "scoreScale": "1..5; not a probability or guarantee"
+  },
+  "evaluation": {
+    "development": "synthetic and approved training examples",
+    "holdout": "separate creators/recordings and episodes; final split sealed",
+    "promotion": "human comparison on new recordings; no automatic template upgrade"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "thc-portrait-templates",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && node batch.mjs build"
+  },
+  "dependencies": {
+    "@d3fc/d3fc-shape": "6.0.1",
+    "@remotion/animation-utils": "4.0.484",
+    "@remotion/bundler": "4.0.484",
+    "@remotion/captions": "4.0.484",
+    "@remotion/layout-utils": "4.0.484",
+    "@remotion/media-utils": "4.0.484",
+    "@remotion/player": "4.0.484",
+    "@remotion/renderer": "4.0.484",
+    "d3-shape": "3.2.0",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "remotion": "4.0.484"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.65.1",
+    "typescript": "^5.8.3"
+  }
+}

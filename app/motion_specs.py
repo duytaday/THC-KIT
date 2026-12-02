@@ -301,8 +301,14 @@ def rules(context):
         for a in anchors:
             if a['kind'] not in ('control','contact','result') or not a.get('roi'):continue
             keys=[dict(frame=0,x=0,y=0,scale=1,opacity=1,ease='linear'),dict(frame=1,x=0,y=0,scale=1,opacity=1,ease='linear')]
-            objects.append(dict(id='mark'+str(len(objects)),component={'control':'11','contact':'12','result':'13'}[a['kind']],rect=a['roi'],anchor=a['id'],keyframes=keys,hold_frames=12 if a['kind']=='contact' else min(36,context['frames']-a['frame']-7)))
-            if a['kind']=='control':objects[-1]['hold_frames']=min(objects[-1]['hold_frames'],lifetime_end(objects[-1],context)-a['frame']-7)
+            marker = dict(id='mark'+str(len(objects)),component={'control':'11','contact':'12','result':'13'}[a['kind']],
+                          rect=a['roi'],anchor=a['id'],keyframes=keys,hold_frames=12)
+            if a['kind'] != 'contact':
+                marker['hold_frames'] = min(36,lifetime_end(marker,context)-a['frame']-7)
+            # The recording still shows the target when there is no time to settle an outline before the click.
+            if a['kind']=='control' and marker['hold_frames'] < 12:
+                continue
+            objects.append(marker)
             if a['kind'] in ('contact','result'):sounds.append(dict(anchor=a['id'],id='click' if a['kind']=='contact' else 'chime',gain_db=-24))
         if not any(a['kind']=='result' for a in anchors):missing=['Capture the actual resulting state; keep presenter where proof is absent.']
     elif texts:

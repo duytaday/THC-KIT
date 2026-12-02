@@ -1,0 +1,24 @@
+{
+  "id": "qtc-navy-ai-v6@1.1.0",
+  "base_lock": "3eb86d9975887e9ce9dd17587134fb7a8b5dbfb9578aac16eceb1576d72c6c73",
+  "reference_sha256": "1ff091c29744524f7f779df83d1038e720bc7d845d217fcac3e4d1aed31e238c",
+  "fps": 30,
+  "canvas": [
+    720,
+    1280
+  ],
+  "motion": {
+    "introFrames": 143,
+    "ctaFrames": 328,
+    "commentFrame": 208,
+    "followFrame": 240,
+    "transitionFrames": 14
+  },
+  "criteria": [
+    "Dùng chuyển động intro và CTA của QTC Vid3 V6 theo frame gốc. Thay câu hỏi, dữ liệu và chân dung theo tập.",
+    "Bỏ nhãn “Minh họa theo lời người nói”. Chỉ hiện chữ giúp hiểu hành động, số hoặc giả thiết.",
+    "Mỗi cutaway gắn với cụm từ có mốc trong transcript, ghi hành động quan sát được, nguồn và điểm vào footage. Thiếu footage phù hợp thì trở về presenter.",
+    "Demo dạy một phép so sánh. Nêu hai đại lượng, cùng đơn vị và thang đo. Hiện từng số theo lời, rồi giữ kết quả đủ đọc.",
+    "Giữ phí, chi phí và lợi nhuận ròng tách biệt. Kiểm đúng MP4 và nghe trước khi duyệt."
+  ]
+}

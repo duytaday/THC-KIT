@@ -34,6 +34,9 @@ def prepare_export(folder,host,settings,plan):
     dependencies.add(Path(__file__).parent/'fonts/DejaVuSans-Bold.ttf')
     if plan.get('motion_specs'):
         dependencies.update(Path(__file__).parent/name for name in ('motion_specs.py','motion_render.py','motion_hooks.py','source_context.py'))
+    if plan.get('finance_style2'):
+        import finance_style2
+        dependencies.update(finance_style2.dependencies())
     dependencies.update(Path(q['file']) for q in plan['proof'])
     dependencies.update(Path(d['file']) for d in plan.get('style_dependencies',[]))
     # Runtime changes invalidate cached frames just like changed source code.
@@ -52,7 +55,17 @@ def prepare_export(folder,host,settings,plan):
     profile['project_hashes']={'render-project.json':sha(folder/'render-project.json')}
     profile['demonstrations']=[dict(id=f'cutaway-{i}',claim='Original/generated/reference explanatory illustration; not real product-action proof. Verify its correspondence to the spoken idea.' if q.get('artifact_kind') in ('process','list','generated_video','reference_excerpt') else q.get('visual_claim') or 'Creator-assigned demonstration must show target, action and readable result.',source_asset=q['file'],source_sha256=sha(q['file']),source_range=[q['source_start'],q['source_start']+q['end']-q['start']],master_range=mapped(q['start'],q['end'])) for i,q in enumerate(plan['proof']) if q.get('artifact_type')!='introduction']
     from proof_assignments import candidates,followups,key
+    from creator_editor import segments
     requirements=copy.deepcopy(plan.get('capture_requirements',[]))
+    retained=[(a,b) for a,b,_ in clock]
+    for requirement in requirements:
+        if requirement.get('scene_id') and requirement.get('timeline_source_range'):
+            a,b=requirement['timeline_source_range']
+            # The THC cover overlays the first frames, so it does not shift the master clock.
+            requirement['master_ranges']=[
+                [round(span['edit_start'],3),round(span['edit_end'],3)]
+                for span in segments(a,b,retained)
+            ]
     import re
     if re.search(r'\b(5|năm)\s+repo',settings['script'],re.I):
         from storyboard import REPOS
@@ -69,6 +82,8 @@ def prepare_export(folder,host,settings,plan):
         if subject and candidates([q],subject) and not any(key(r['subject'])==key(subject) for r in requirements):
             requirements.append(dict(id='assigned-'+str(q.get('id') or len(requirements)),subject=subject,claim=q.get('visual_claim') or 'Review the explicitly assigned demonstration.',intended_visual='Review the supplied source against its declared visible claim.'))
     profile['proof_followups']=followups(requirements,plan['proof'])
+    if plan.get('pickup_repair'):
+        profile['pickup_repair']=copy.deepcopy(plan['pickup_repair'])
     profile['gates']['B']['evidence_ids']=[d['id'] for d in profile['demonstrations']] or ['presenter_visuals']
     profile['evidence_ranges']={d['id']:d['master_range'] for d in profile['demonstrations']}
     fx=settings.get('insert_sound','none')
@@ -107,11 +122,26 @@ def verify_dependencies(folder):
 
 def check(folder):return inspect_and_save(folder,SKILL)
 
+def frozen_review_profile(folder):
+    """Fail before review state is written if the accepted technical bundle drifted."""
+    report=json.loads((folder/'qc.json').read_text(encoding='utf-8'))
+    bundle=report.get('bundle',{})
+    for name in ('edit.mp4','captions.srt','acceptance-profile.json','render-project.json'):
+        if bundle.get(name)!=sha(folder/name):
+            raise ValueError('QC bundle changed. Run technical checks on the current export before approval.')
+    profile=json.loads((folder/'acceptance-profile.json').read_text(encoding='utf-8'))
+    from proof_assignments import frozen_followups
+    for item in frozen_followups(profile):
+        if item['status']=='UNASSIGNED' or item.get('id','').startswith(('auto-pickup-','series-pickup-')):
+            raise ValueError('A required demonstration is missing from this export: '+item['subject'])
+    return report,profile
+
 def approve(folder,body):
     import review_attestation
     attestation=review_attestation.validate(folder,body)
+    report,profile=frozen_review_profile(folder)
     verify_dependencies(folder)
-    report=json.loads((folder/'qc.json').read_text(encoding='utf-8'));profile=json.loads((folder/'acceptance-profile.json').read_text(encoding='utf-8'));duration=report['duration_seconds']
+    duration=report['duration_seconds']
     reviewer=str(body.get('reviewer','')).strip()
     if not reviewer:raise ValueError('Enter the name of the person who actually watched and listened.')
     notes=body.get('gate_notes',{})

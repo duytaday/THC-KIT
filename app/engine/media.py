@@ -2,6 +2,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import subprocess
 import functools
 from pathlib import Path
@@ -201,6 +202,55 @@ def verify_av(path, expected=None, fps=30, *, decode=True):
         "sha256": sha(path),
         "full_decode":decode,
     }
+
+
+def section_hashes(path, split_frame, frame_count):
+    """Hash decoded picture and PCM before and after a 30 fps/48 kHz edit point."""
+    timing = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries",
+         "stream=index,codec_type,start_time,channels,channel_layout:packet=stream_index,pts_time,duration_time",
+         "-of", "json", str(path)],
+        capture_output=True, timeout=40, **launch_options(),
+    )
+    if timing.returncode:
+        raise ValueError("Could not read the presentation timestamps of the rendered arm.")
+    clocks = json.loads(timing.stdout)
+    tracks = {kind: [s for s in clocks["streams"] if s["codec_type"] == kind] for kind in ("video", "audio")}
+    if any(len(streams) != 1 for streams in tracks.values()):
+        raise ValueError("Compare exports with exactly one picture track and one mix.")
+    video, audio = tracks["video"][0], tracks["audio"][0]
+    pts = sorted(float(p["pts_time"]) for p in clocks["packets"] if p["stream_index"] == video["index"])
+    if len(pts) != frame_count or any(abs(t - frame / 30) > .000001 for frame, t in enumerate(pts)):
+        raise ValueError("Compare 30 fps video starting at zero with a steady frame clock.")
+    samples = sorted((round(float(p["pts_time"]) * 48000), round(float(p["duration_time"]) * 48000))
+                     for p in clocks["packets"] if p["stream_index"] == audio["index"])
+    # The initial AAC encoder delay has a negative timestamp and is discarded on decode.
+    audible = [(start, count) for start, count in samples if start >= 0]
+    split_sample = split_frame * 1600
+    if (not audible or audible[0][0] != 0 or round(float(audio["start_time"]) * 48000) != 0
+            or any(count <= 0 or left + count != right for (left, count), (right, _) in zip(audible, audible[1:]))
+            or sum(audible[-1]) <= split_sample):
+        raise ValueError("Compare a continuous 48 kHz mix starting at zero and spanning the CTA.")
+    graph = (f"[0:v:0]split=2[v1][v2];[v1]trim=end_frame={split_frame},setpts=PTS-STARTPTS[body_v];"
+             f"[v2]trim=start_frame={split_frame},setpts=PTS-STARTPTS[tail_v];"
+             f"[0:a:0]asplit=2[a1][a2];[a1]atrim=end_sample={split_sample},asetpts=PTS-STARTPTS[body_a];"
+             f"[a2]atrim=start_sample={split_sample},asetpts=PTS-STARTPTS[tail_a]")
+    keys = ("body_v", "body_a", "tail_v", "tail_a")
+    maps = [value for key in keys for value in ("-map", f"[{key}]")]
+    run = subprocess.run(
+        ["ffmpeg", "-v", "error", "-xerror", "-nostdin", "-i", str(path), "-filter_complex", graph, *maps,
+         "-fps_mode", "passthrough", "-c:v", "rawvideo", "-pix_fmt", "yuv420p", "-threads:v", "1",
+         "-c:a", "pcm_s16le", "-f", "streamhash", "-hash", "sha256", "-"],
+        capture_output=True, text=True, timeout=180, **launch_options(),
+    )
+    lines = run.stdout.splitlines()
+    if run.returncode or len(lines) != len(keys):
+        raise ValueError("Could not hash the decoded CTA comparison: " + run.stderr.strip()[-500:])
+    parts = [re.fullmatch(r"(\d),[va],SHA256=([0-9a-f]{64})", line) for line in lines]
+    if any(not part or part[1] != str(index) for index, part in enumerate(parts)):
+        raise ValueError("FFmpeg returned an unexpected CTA hash result.")
+    return {**{key: part[2] for key, part in zip(keys, parts)}, "audio_samples": sum(audible[-1]),
+            "audio_layout": [audio["channels"], audio.get("channel_layout")]}
 
 
 def sha(path):

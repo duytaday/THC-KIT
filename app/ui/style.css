@@ -998,3 +998,33 @@ header .brand img { width:42px; height:42px; flex:0 0 42px; }
 .sceneplan-grid section { min-width:0; }
 .sceneplan-grid video { display:block; width:100%; max-height:340px; background:#09090b; }
 @media(max-width:700px) { .sceneplan-grid { grid-template-columns:minmax(0,1fr); } }
+
+.export-comparison {
+  display: grid;
+  gap: 12px;
+}
+.export-comparison-tabs,
+.export-comparison-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.export-comparison-tabs button[aria-pressed="true"] {
+  border-color: var(--accent, #b58ad6);
+  box-shadow: inset 0 -2px var(--accent, #b58ad6);
+}
+.export-comparison-footer p {
+  margin: 0 auto 0 0;
+  color: var(--muted);
+}
+#dialogBody .export-comparison video {
+  object-fit: contain;
+}
+
+.source-compare { display: grid; gap: .75rem; min-width: 0; }
+.source-switch { display: flex; flex-wrap: wrap; gap: .4rem; }
+.source-switch button[aria-pressed="true"] { background: #453459; border-color: #bc96dc; color: white; }
+.source-compare video { display: block; width: 100%; height: min(58vh, 640px); object-fit: contain; background: #090a0e; border-radius: .75rem; }
+.source-compare video[hidden] { display: none; }
+.source-compare .detail { margin: 0; overflow-wrap: anywhere; }

@@ -19,6 +19,8 @@ def run(argv=None):
         p=sub.add_parser(name);p.add_argument('--workspace');p.add_argument('--json',action='store_true')
         if name=='auto-edit':
             p.add_argument('--inputs',required=True);p.add_argument('--scripts');p.add_argument('--components');p.add_argument('--manifest');style=p.add_mutually_exclusive_group(required=True);style.add_argument('--preset');style.add_argument('--template');p.add_argument('--out',required=True);p.add_argument('--plan-only',action='store_true');p.add_argument('--allow-transcribe',action='store_true');p.add_argument('--stop-after',type=int);p.add_argument('--model',default='rules');p.add_argument('--no-remember',action='store_true')
+            p.add_argument('--creator', default=argparse.SUPPRESS, help='Require the selected preset to belong to this creator.')
+            p.add_argument('--collection', default=argparse.SUPPRESS, help='Import into this project in the workspace.')
         if name in ('status','resume','revise'):p.add_argument('--run',required=True)
         if name=='resume':p.add_argument('--stop-after',type=int)
         if name=='retakes':p.add_argument('--request',required=True,type=Path)
@@ -46,11 +48,15 @@ def run(argv=None):
                             import library_service
                             result=library_service.snapshot(ws)
                 except BusyWorkspace:result=remote(root,a.action,request)
-        if a.action=='auto-edit' and not a.plan_only and not a.no_remember:headless.write(Path.cwd()/'.thc-workspace.json',{'workspace':str(root)})
+        if a.action=='auto-edit' and not a.plan_only and not a.no_remember:
+            from workspace_binding import remember
+            remember(root)
         if a.json or a.action=='retakes':print(json.dumps(result,ensure_ascii=False,indent=2))
         else:
             print('Run:',result.get('run_id','—'),'·',result.get('status','OK'))
             for e in result.get('episodes',[]):print(e.get('episode_id',e.get('id')),e.get('status','PLANNED'),e.get('revision','—'),e.get('output_path','—'),e.get('next_action',''),sep=' | ')
+            for copy in result.get('duplicate_recordings', []):
+                print(f"Duplicate recording: {copy['path']} → {copy['retained_path']}")
         return 1 if result.get('status')=='COMPLETED_WITH_ISSUES' else 0
     except KeyboardInterrupt:
         print(json.dumps(dict(status='INTERRUPTED',next_action='Use status/resume with the persisted run ID'),ensure_ascii=False));return 130

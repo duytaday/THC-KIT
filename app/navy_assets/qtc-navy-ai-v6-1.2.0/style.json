@@ -1,0 +1,151 @@
+{
+  "id": "qtc-navy-ai-v6@1.2.0",
+  "base_lock": "3eb86d9975887e9ce9dd17587134fb7a8b5dbfb9578aac16eceb1576d72c6c73",
+  "reference_sha256": "1ff091c29744524f7f779df83d1038e720bc7d845d217fcac3e4d1aed31e238c",
+  "fps": 30,
+  "canvas": [
+    720,
+    1280
+  ],
+  "motion": {
+    "introFrames": 143,
+    "ctaFrames": 328,
+    "commentFrame": 208,
+    "followFrame": 240,
+    "transitionFrames": 14
+  },
+  "criteria": [
+    "Dùng chuyển động intro và CTA của QTC Vid3 V6 theo frame gốc. Thay câu hỏi, dữ liệu và chân dung theo tập.",
+    "Bỏ nhãn “Minh họa theo lời người nói”. Chỉ hiện chữ giúp hiểu hành động, số hoặc giả thiết.",
+    "Mỗi cảnh B-roll gắn với từ khóa, footage và nguồn. Nếu thiếu hình phù hợp, yêu cầu bổ sung hoặc sửa kế hoạch.",
+    "Demo dạy một phép so sánh. Nêu hai đại lượng, cùng đơn vị và thang đo. Hiện từng số theo lời, rồi giữ kết quả đủ đọc.",
+    "Giữ phí, chi phí và lợi nhuận ròng tách biệt. Kiểm đúng MP4 và nghe trước khi duyệt.",
+    "Demo animation chiếm một nửa tổng số frame của bản xuất, làm tròn lên khi lẻ. Phần còn lại gồm intro, B-roll và CTA.",
+    "Mỗi demo có các bước theo lời. Đặt SFX theo sự kiện hình ảnh và kiểm tra tín hiệu trên track AAC cuối."
+  ],
+  "coverage": {
+    "remainder": [
+      "intro",
+      "broll",
+      "cta"
+    ],
+    "rounding": "nearest_half_up",
+    "demoTypes": [
+      "flow",
+      "spread",
+      "costs",
+      "services",
+      "drivers"
+    ],
+    "denominator": 2,
+    "numerator": 1
+  },
+  "sound": {
+    "intro": [
+      [
+        "hook-impact-tight",
+        -13
+      ],
+      [
+        "ui-tick-dry",
+        -15
+      ],
+      [
+        "quant-data-pulse",
+        -14
+      ]
+    ],
+    "flow": [
+      [
+        "paper-pencil-tap",
+        -15
+      ],
+      [
+        "switch-physical",
+        -16
+      ],
+      [
+        "coin-clink",
+        -14
+      ]
+    ],
+    "spread": [
+      [
+        "ui-tick-dry",
+        -15
+      ],
+      [
+        "ui-tick-dry",
+        -15
+      ],
+      [
+        "quant-data-pulse",
+        -13
+      ]
+    ],
+    "costs": [
+      [
+        "paper-pencil-tap",
+        -15
+      ],
+      [
+        "switch-physical",
+        -16
+      ],
+      [
+        "paper-pencil-tap",
+        -15
+      ]
+    ],
+    "services": [
+      [
+        "switch-physical",
+        -16
+      ],
+      [
+        "ui-tick-dry",
+        -16
+      ],
+      [
+        "quant-data-pulse",
+        -15
+      ]
+    ],
+    "drivers": [
+      [
+        "paper-pencil-tap",
+        -15
+      ],
+      [
+        "switch-physical",
+        -15
+      ],
+      [
+        "quant-data-pulse",
+        -14
+      ]
+    ],
+    "broll": [
+      [
+        "air-whoosh-short",
+        -17
+      ]
+    ],
+    "cta": [
+      [
+        "switch-physical",
+        -15
+      ],
+      [
+        "coin-clink",
+        -14
+      ]
+    ],
+    "terminal-contact": [
+      [
+        "ui-tick-dry",
+        -15
+      ]
+    ]
+  }
+}

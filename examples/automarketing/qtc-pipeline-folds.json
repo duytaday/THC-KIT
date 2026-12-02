@@ -1,0 +1,98 @@
+{
+  "id": "qtc-pipeline-folds",
+  "kind": "EDITORIAL_PACK",
+  "brand": {"name": "QuanTechCap"},
+  "topic": "Kiểm cả Pipeline trong từng cửa sổ backtest",
+  "keywords": ["backtest", "Python", "dữ liệu", "kiểm", "mô hình"],
+  "angles": [
+    {
+      "id": "boundary",
+      "hook": "Ai học lại bước chuẩn hóa ở cửa sổ tiếp theo?",
+      "opening": "Mở đoạn đánh giá và tìm xem nó nhận cả Pipeline hay chỉ nhận mô hình.",
+      "format": "Hai cửa sổ thời gian, mỗi cửa sổ có một nhánh fit và một nhánh chấm.",
+      "hypothesis": "Người xem có thể chỉ ra dòng cần đổi trong một notebook đánh giá."
+    },
+    {
+      "id": "score",
+      "hook": "Nhìn một điểm trung bình hay đọc từng cửa sổ?",
+      "opening": "Ghi điểm theo mốc thời gian để truy lại cửa sổ cần xem kỹ.",
+      "format": "Phiếu điểm ngắn theo cửa sổ đánh giá.",
+      "hypothesis": "Người xem có thể truy lại cách chia của một cửa sổ có kết quả khác thường."
+    },
+    {
+      "id": "order",
+      "hook": "Dùng Pipeline rồi còn cần tự chọn cách chia không?",
+      "opening": "Tìm nơi chương trình sinh chỉ số tập luyện và tập kiểm.",
+      "format": "Sơ đồ hai vai trò của bộ chia và Pipeline.",
+      "hypothesis": "Người xem có thể tự kiểm cả đường chia và đường fit."
+    }
+  ],
+  "sources": [
+    {
+      "id": "sklearn-pipeline",
+      "kind": "primary",
+      "uri": "https://scikit-learn.org/stable/modules/generated/sklearn.pipeline.Pipeline.html",
+      "claim": "Pipeline ghép các bước biến đổi và estimator để đánh giá cùng nhau. Khi đánh giá cả Pipeline, từng lần fit học các bước từ dữ liệu luyện của lần đó.",
+      "relevance": "Xác định đối tượng cần truyền vào hàm đánh giá.",
+      "verified_on": "2026-11-25"
+    },
+    {
+      "id": "sklearn-time-cv",
+      "kind": "primary",
+      "uri": "https://scikit-learn.org/stable/modules/cross_validation.html#cross-validation-of-time-series-data",
+      "claim": "Dữ liệu có quan hệ theo thời gian cần cách chia xét thứ tự thời gian; TimeSeriesSplit dùng phần kiểm nằm sau phần luyện.",
+      "relevance": "Quy định tập nào được dùng ở từng cửa sổ backtest.",
+      "verified_on": "2026-11-25"
+    }
+  ],
+  "post_copy": {
+    "tiktok": "Ở mỗi cửa sổ backtest, bước chuẩn hóa học từ tập nào? Mở notebook và dò đối tượng được truyền vào hàm đánh giá. #quanttrading",
+    "facebook_page": "Rà hai dòng trong notebook backtest: lệnh tạo cửa sổ theo thời gian và đối tượng được truyền vào bước đánh giá. #quanttrading"
+  },
+  "written_post": {
+    "title": "Kiểm cả Pipeline trong từng cửa sổ backtest",
+    "source_ids": ["sklearn-pipeline", "sklearn-time-cv"],
+    "post_copy": {
+      "facebook_page": "Mở notebook backtest và tìm đối tượng được truyền vào hàm đánh giá. Đặt bước biến đổi và mô hình trong cùng Pipeline rồi đánh giá cả chuỗi trên bộ chia theo thời gian. Ở mỗi cửa sổ, dữ liệu luyện dùng để fit chuỗi, dữ liệu kiểm dùng để tính điểm với biến đổi đã học. Lưu điểm cùng ngày bắt đầu và kết thúc cửa sổ để tìm lại lần kiểm có kết quả khác thường. Trong notebook của bạn, dòng nào tạo bộ chia và dòng nào gọi đánh giá? #quanttrading",
+      "zalo": "Bài tập kiểm notebook. Vẽ hai ô bên cạnh nhau: bộ chia thời gian và Pipeline. Ghi ở ô đầu cách bạn chọn tập luyện và tập kiểm. Ở ô thứ hai, liệt kê các bước biến đổi và mô hình được fit trên tập luyện của cửa sổ đó. Chia sẻ một cửa sổ bạn muốn nhóm kiểm lại."
+    }
+  },
+  "scenes": [
+    {
+      "id": "opening", "seconds": 9, "treatment": "title",
+      "title": "Dò đối tượng được đánh giá", "line": "Tìm đối tượng được truyền vào hàm đánh giá trong notebook.",
+      "caption": "Bạn đang chấm cả Pipeline hay chỉ chấm mô hình?",
+      "sources": ["sklearn-pipeline"], "visual": {"labels": ["NOTEBOOK", "ĐÁNH GIÁ"]}
+    },
+    {
+      "id": "splitter", "seconds": 11, "treatment": "timeline",
+      "title": "Bộ chia chọn cửa sổ", "line": "Ở mỗi cửa sổ thời gian, tập kiểm đến sau tập luyện.",
+      "caption": "Đọc các mốc trước khi fit.",
+      "sources": ["sklearn-time-cv"], "visual": {"labels": ["LUYỆN", "KIỂM"], "roles": ["train", "test"]}
+    },
+    {
+      "id": "fit", "seconds": 12, "treatment": "diagram",
+      "title": "Fit cả chuỗi trên tập luyện", "line": "Ở cửa sổ hiện tại, tập luyện dùng để học bước biến đổi và mô hình.",
+      "caption": "Gắn bước chuẩn hóa vào Pipeline cùng mô hình.",
+      "sources": ["sklearn-pipeline", "sklearn-time-cv"], "visual": {"labels": ["TẬP LUYỆN", "BIẾN ĐỔI", "MÔ HÌNH"]}
+    },
+    {
+      "id": "score", "seconds": 12, "treatment": "diagram",
+      "title": "Chấm trên tập kiểm", "line": "Dùng phép biến đổi đã học khi tính điểm trên tập kiểm.",
+      "caption": "Ghi điểm cùng mốc bắt đầu và kết thúc cửa sổ.",
+      "sources": ["sklearn-pipeline", "sklearn-time-cv"], "visual": {"labels": ["TẬP KIỂM", "ĐIỂM THEO CỬA SỔ"]}
+    },
+    {
+      "id": "repeat", "seconds": 10, "treatment": "diagram",
+      "title": "Sang cửa sổ tiếp theo", "line": "Lần đánh giá mới học lại Pipeline từ tập luyện của cửa sổ mới.",
+      "caption": "Gắn mỗi điểm với đúng cửa sổ.",
+      "sources": ["sklearn-pipeline", "sklearn-time-cv"], "visual": {"labels": ["CỬA SỔ MỚI", "FIT LẠI", "CHẤM"]}
+    },
+    {
+      "id": "cta", "seconds": 8, "treatment": "cta",
+      "title": "Kiểm lại một notebook", "line": "Chỉ ra dòng chọn bộ chia và dòng truyền Pipeline vào hàm đánh giá.",
+      "caption": "Mang một cửa sổ bạn còn thắc mắc vào thảo luận.",
+      "sources": ["sklearn-pipeline", "sklearn-time-cv"], "visual": {"labels": ["BỘ CHIA", "PIPELINE"]}
+    }
+  ]
+}

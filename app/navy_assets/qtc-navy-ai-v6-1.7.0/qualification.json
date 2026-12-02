@@ -1,0 +1,12 @@
+{
+  "texture_ratio": 0.85,
+  "activity_delta": 0.32,
+  "max_extra_hold_seconds": 0.875,
+  "intro_rows": 13,
+  "phone_min_dbfs": -38,
+  "fx_min_dbfs": -35,
+  "cue_correlation": 0.8,
+  "min_relative_db": -18,
+  "max_relative_db": -3,
+  "direct_phone_match": 0.12
+}

@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "state": "APPROVED_PRESET",
+  "variant": "B",
+  "tokens": {
+    "font": "DejaVu Sans",
+    "navy": "#101F38",
+    "white": "#F8FAFC",
+    "cyan": "#53DFFF",
+    "muted": "#9DBAD8",
+    "purple": "#BA9CFF",
+    "easing": "cubic-out and smoothstep",
+    "signature": "short cyan rule",
+    "phases_seconds": [
+      0,
+      0.3,
+      0.8,
+      1.5,
+      2.6,
+      3.0
+    ],
+    "audio": "preserve_current_mix_no_new_cues"
+  },
+  "version": 1,
+  "opening_hook": {
+    "required": true,
+    "placement": "overlay_existing_opening",
+    "start_seconds": 0,
+    "duration_seconds": 3,
+    "voice_policy": "preserve_original_continuous",
+    "added_timeline_duration_seconds": 0,
+    "downstream_time_offset_seconds": 0,
+    "presenter_visibility": "visible_by_default",
+    "content_source": "current_episode_opening",
+    "style_source": "approved_preset",
+    "variants_requested": 3,
+    "selection_policy": "creator_selection",
+    "missing_component_behavior": "explicit_failure"
+  },
+  "runtime": {
+    "version": 1,
+    "engine": "ffmpeg version 8.1.1-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+    "font": "a4c5bc453ca281d90ea079e596da7ae0dfeb5777497c29ec254e76d97ff6f890",
+    "component_sha256": "598efe497fac900c625e3043dc571030667f691c6dc13cfa028186c1788363db",
+    "driver_sha256": "1b5b2049d555d86bdfc7bbec5022887406252d77b5bb7efe90a019466016ed64",
+    "base_clock": "a2d716da274ceb17f8da916ff52ca03a4a16dd1bfc0dafe5b6e799773a46e706",
+    "ass_primitives": "756f76591f980e23c3f8d5e0362aa828325d603051bb7f240183da15e7488d4c"
+  },
+  "reviewer": "QuanTechCap creator",
+  "selection": {
+    "audition": "528c988f6f029046c2d2cc4b848b1f6d487bbe3b1eae17a213773e522ac90122",
+    "preview_sha256": "459e43c6ae6d6e000c168eb31b489ca08e5f680af0bb210a1907fe634c9a0055"
+  },
+  "id": "5395d595bdd5f992b65e1a8ffd51a8dd81a0adcc4f6799801aa3f3e384a073ca"
+}

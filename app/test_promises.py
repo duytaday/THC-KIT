@@ -4,6 +4,30 @@ from unittest.mock import patch
 import qc_bridge
 
 class PromiseTests(unittest.TestCase):
+    def test_pickup_uses_retained_master_seconds_with_cover_and_repeated_line(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            source = folder / 'source.fixture'
+            source.write_bytes(b'unit fixture')
+            host = dict(path=str(source), duration=12)
+            settings = dict(script='Bấm Lưu.', insert_sound='none')
+            capture = dict(subject='Save', claim='Bấm Lưu.', intended_visual='Show saved state')
+            plan = dict(keep=[[2,4],[6,9],[10,12]], proof=[], events=[],
+                        cover=dict(file=str(source), frames=12),
+                        capture_requirements=[
+                            dict(capture, id='auto-pickup-0', scene_id='save-one', timeline_source_range=[3,7]),
+                            dict(capture, id='auto-pickup-1', scene_id='save-two', timeline_source_range=[10,11]),
+                            dict(capture, id='auto-pickup-2', scene_id='trimmed', timeline_source_range=[4,6]),
+                        ])
+            with patch.object(qc_bridge, 'prepare', return_value={'gates':{'B':{}}}):
+                qc_bridge.prepare_export(folder, host, settings, plan)
+            profile = json.loads((folder/'acceptance-profile.json').read_text(encoding='utf-8'))
+            self.assertEqual(
+                [(p['scene_id'],p['master_ranges']) for p in profile['proof_followups']],
+                [('save-one',[[1,2],[2,3]]),('save-two',[[5,6]]),('trimmed',[])],
+            )
+            self.assertTrue(all(p['status']=='UNASSIGNED' for p in profile['proof_followups']))
+
     def test_only_explicit_subjects_bind_promised_repository_proof(self):
         with tempfile.TemporaryDirectory() as d:
             folder=Path(d);source=folder/'source.fixture';source.write_bytes(b'unit fixture, not video')

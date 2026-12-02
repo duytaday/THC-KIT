@@ -2,6 +2,7 @@
 import copy,json,math,re,shutil,time,uuid
 from pathlib import Path
 from engine import media,planner,edit
+from engine.cues import frame
 from revisions import Conflict,digest
 import series_library as lib
 import reference_moments,motion_specs,motion_storyboard,motion_render,creator_editor
@@ -67,12 +68,15 @@ def _proof(ws,beat,duration):
     if not all(type(v) in (int,float) and math.isfinite(v) for v in (x,y)) or not 0<=x<a['width']-12 or not 0<=y<a['height']-12:raise ValueError('Contact point outside source')
     p.update(source_sha256=media.sha(a['path']),duration=a['duration']);return p
 
+def has_spoken_cta(quote):
+    return bool(re.search(r'đăng ký|theo dõi|subscribe|follow|link|liên hệ|mua', quote, re.I))
+
 def build(ws,job,host,beat,params):
     start=round(float(beat['start'])*30)/30;end=round(float(beat['end'])*30)/30
     if beat['role'] not in ROLES or not 0<=start<end<=host['duration']+.001 or not 1<=end-start<=30:raise ValueError('Choose a 1–30s current-episode beat')
     if beat['role']=='hook' and (start!=0 or end>3):raise ValueError('Hook audition uses the actual first 0–3 seconds')
     title=motion_specs.clean_text(beat['title']);quote=lib.text(beat['quote'],2000)
-    if beat['role']=='cta' and not re.search(r'đăng ký|theo dõi|subscribe|follow|link|liên hệ|mua',quote,re.I):raise ValueError('CTA must be present in the supplied current take/script')
+    if beat['role']=='cta' and not has_spoken_cta(quote):raise ValueError('CTA must be present in the supplied current take/script')
     proof=_proof(ws,beat,end-start) if beat.get('proof') else None
     if beat.get('requires_proof') and not proof:title=motion_specs.clean_text('MINH HỌA · '+title)
     plan=dict(type='demo' if beat['role']=='demo' else 'introduction',kind='animation_spec',title=title,source_quote=quote,items=[],
@@ -119,7 +123,12 @@ def build(ws,job,host,beat,params):
     base['captions']=[p for p in base['captions'] if p]
     if proof:
         a=ws.data['assets'][proof['asset']];base['proof']=[dict(id='series-proof',file=a['path'],source_start=proof['offset'],start=start,end=end,
-                           anchors={k:proof[k] for k in ('target','contact','result','target_roi','result_roi')},demonstrates=beat.get('subject',title),visual_claim=beat.get('claim',quote))]
+                           anchors={k:proof[k] for k in ('target','contact','result','target_roi')},demonstrates=beat.get('subject',title),visual_claim=beat.get('claim',quote))]
+        result = next(anchor for anchor in ctx['anchors'] if anchor['kind']=='result')
+        base['proof'][0]['anchors']['result_roi_source'] = proof['result_roi']
+        base['proof'][0]['anchors']['result_roi'] = [round(value * scale) for value,scale in
+                                                    zip(result['roi'],(1080,1920,1080,1920))]
+        base['proof'][0]['caption_result_at'] = start + result['frame']/30
         if framing:base['proof'][0]['framing']=framing
     base['events']=motion_render.sound_events(entry)
     for event in base['events']:
@@ -253,6 +262,14 @@ def parse_feedback(ws,b):
     return dict(round=r['id'],choice=label,scope='scene',patch=patch,before=before,after=after,diff={k:dict(before=before[k],after=v) for k,v in patch.items()},
                 unresolved=unsupported,note=note,applied=False,next_action='Review diff, then explicitly render the scene patch; preset is unchanged')
 
+
+def _motion_ranges_overlap(first, second):
+    # The renderer assigns whole frames. Adjacent scenes share an exclusive end.
+    first_start, first_end = frame(first['source_start']), frame(first['source_end'])
+    second_start, second_end = frame(second['source_start']), frame(second['source_end'])
+    return first_start < second_end and second_start < first_end
+
+
 def apply_choices(ws,b):
     with ws.lock:
         ids=b['rounds'];root=lib.migrate(ws);rounds=[root['rounds'][i] for i in ids]
@@ -264,7 +281,7 @@ def apply_choices(ws,b):
             current_round(ws,r,job)
             if not r['choices']:raise ValueError('Choose a candidate first')
             chosen=r['variants'][r['choices'][-1]['choice']];plan=r['plans'][chosen['label']];entry=copy.deepcopy(plan['motion_specs'][0]);
-            if any(entry['source_start']<old['source_end'] and entry['source_end']>old['source_start'] for old in selected):raise ValueError('Chosen scene ranges overlap; resolve before assembly')
+            if any(_motion_ranges_overlap(entry, old) for old in selected):raise ValueError('Chosen scene ranges overlap; resolve before assembly')
             selected.append(entry)
         before=copy.deepcopy(job.get('series_selection'))
         job['series_selection']=dict(rounds=ids,source_sha256=rounds[0]['source_sha256'],source_script_sha256=digest(job['settings']['script']),revision=job['revision']+1,
@@ -273,20 +290,28 @@ def apply_choices(ws,b):
         return dict(job=job['id'],revision=job['revision'],master_render_required=True,pickups=[r['pickup'] for r in rounds if r['pickup']])
 
 def assemble(ws,key,plan):
-    for i,requirement in enumerate(ws.data['jobs'][key].get('auto_requirements',[])):
-        plan.setdefault('capture_requirements',[]).append(dict(id='auto-pickup-'+str(i),subject=requirement.get('quote','Demo'),claim=requirement.get('quote',''),intended_visual=requirement['pickup']))
-    selection=ws.data['jobs'][key].get('series_selection')
-    if not selection:return
     job=ws.data['jobs'][key]
+    auto_scenes=set()
+    for i,requirement in enumerate(job.get('auto_requirements',[])):
+        capture=dict(id='auto-pickup-'+str(i),subject=requirement.get('quote','Demo'),
+                     claim=requirement.get('quote',''),intended_visual=requirement['pickup'])
+        if requirement.get('beat'):
+            auto_scenes.add(requirement['beat'])
+            if requirement.get('role')=='demo' and requirement.get('beat_binding') and requirement.get('source_range'):
+                capture.update(scene_id=requirement['beat'],timeline_source_range=list(requirement['source_range']))
+        plan.setdefault('capture_requirements',[]).append(capture)
+    selection=job.get('series_selection')
+    if not selection:return
     if selection['source_sha256']!=media.sha(ws.data['assets'][key]['path']) or selection['source_script_sha256']!=digest(job['settings']['script']):raise Conflict('Recording/script changed: rebind series scenes to the current episode')
     for choice in selection['scenes']:
         r=lib.migrate(ws)['rounds'][choice['round']];p=r['plans'][choice['choice']];entry=copy.deepcopy(p['motion_specs'][0])
-        if any(entry['source_start']<old['source_end'] and entry['source_end']>old['source_start'] for old in plan.get('motion_specs',[])):raise ValueError('Series/native scenes overlap; keep one controller per property')
+        if any(_motion_ranges_overlap(entry, old) for old in plan.get('motion_specs',[])):raise ValueError('Series/native scenes overlap; keep one controller per property')
         for moment in r['reference']:lib.permission(ws,ws.data['assets'][moment['asset']],'analysis')
         if r['beat'].get('proof'):_proof(ws,r['beat'],r['beat']['end']-r['beat']['start'])
         if any(entry['source_start']<q['end'] and entry['source_end']>q['start'] for q in plan['proof']):raise ValueError('Existing cutaway overlaps series scene; explicitly choose one before assembly')
         plan.setdefault('motion_specs',[]).append(entry);plan['proof'].extend(copy.deepcopy(p['proof']));plan['events'].extend(copy.deepcopy(p['events']))
-        if r['pickup']:plan.setdefault('capture_requirements',[]).append(dict(id='series-pickup-'+r['id'],subject=r['beat'].get('subject',r['beat']['title']),claim=r['beat']['quote'],intended_visual=r['pickup']))
+        if r['pickup'] and r['beat']['id'] not in auto_scenes:
+            plan.setdefault('capture_requirements',[]).append(dict(id='series-pickup-'+r['id'],subject=r['beat'].get('subject',r['beat']['title']),claim=r['beat']['quote'],intended_visual=r['pickup']))
     plan['series_selection']=copy.deepcopy(selection)
 
 def validate_release(ws,key):

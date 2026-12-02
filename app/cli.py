@@ -5,7 +5,54 @@ from engine import media,edit
 from engine.references import analyze,inventory,inventory_delta
 import qc_bridge
 
+
+def style_command(argv):
+    if argv[:1] == ["extract"]:
+        from reverse_extract import run
+        return run(argv[1:])
+    if argv[:1] == ["nct-scene"]:
+        try:
+            from nct_scene import main
+        except ModuleNotFoundError as exc:
+            if exc.name != "PIL":
+                raise
+            print("This renderer needs Pillow in the Python runtime used to start THC.", file=sys.stderr)
+            return 3
+        return main(argv[1:])
+    from reverse_edit import run
+    return run(argv)
+
+
 def main():
+    if sys.argv[1:2] == ['editing-check']:
+        from automarketing.editing_quality import run
+        return run(sys.argv[2:])
+    if sys.argv[1:2] == ['reference-edit']:
+        from automarketing.reference_cli import run
+        return run(sys.argv[2:])
+    if sys.argv[1:2] == ["navy"]:
+        from navy_cli import run
+        return run(sys.argv[2:])
+    if sys.argv[1:2] == ["storage"]:
+        from storage import run
+        return run(sys.argv[2:])
+    if sys.argv[1:2] == ['benchmark']:
+        from product_benchmark_jobs import run
+        return run(sys.argv[2:])
+    if len(sys.argv)>1 and sys.argv[1]=='style-quality':
+        from style_quality_harness import main as quality_cli
+        return quality_cli(sys.argv[2:])
+    if sys.argv[1:2] == ['style']:
+        return style_command(sys.argv[2:])
+    if len(sys.argv)>1 and sys.argv[1]=='workspace':
+        from workspace_binding import run
+        return run(sys.argv[2:])
+    if len(sys.argv)>1 and sys.argv[1]=='sync-outputs':
+        from delivery_registry import run
+        return run(sys.argv[2:])
+    if len(sys.argv)>1 and sys.argv[1] in ('automarketing','marketing'):
+        from automarketing.cli import run
+        return run(sys.argv[2:])
     if len(sys.argv)>1 and sys.argv[1]=='assets':
         import asset_cli
         return asset_cli.run(sys.argv[2:])

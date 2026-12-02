@@ -1,0 +1,112 @@
+
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Tiến độ THC · Talking Head Cutroom</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/progress.css">
+</head>
+<body>
+  <header class="progress-header">
+    <a class="brand" href="/"><img src="/icon.svg" alt=""><span>Talking Head Cutroom</span></a>
+    <nav class="nav" aria-label="Không gian làm việc">
+      <a class="soft" href="/">Dự án</a>
+      <a class="soft" href="/library.html">Library</a>
+      <a class="soft" href="/?tab=exports">Outputs</a>
+      <a class="soft active" href="/progress" aria-current="page">Tiến độ THC</a>
+    </nav>
+  </header>
+  <main class="progress-page">
+    <div class="progress-heading">
+      <div><h1>Tiến độ THC</h1><p id="baselineId">Đang đọc phiên bản benchmark…</p></div>
+      <a href="/api/benchmark/report" download="thc-progress.json" class="progress-button">Tải báo cáo</a>
+    </div>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <section id="storage" class="progress-panel" aria-labelledby="storageTitle">
+      <h2 id="storageTitle">Storage</h2>
+      <p id="storageVolume"></p>
+      <p id="storageGroups"></p>
+      <p id="storageJobs"></p>
+      <p id="storageRecent"></p>
+      <div class="progress-controls">
+        <button type="button" id="storageScan">Quét dung lượng</button>
+        <button type="button" id="storagePlan">Xem kế hoạch dọn</button>
+        <button type="button" id="storageApply" class="primary" disabled>Dọn tệp an toàn</button>
+        <button type="button" id="storageHistory">Lịch sử dọn</button>
+      </div>
+      <p id="storageMessage" role="status"></p>
+      <ol id="storageHistoryList"></ol>
+      <div class="progress-table-wrap" id="storageTable" hidden>
+        <table>
+          <thead><tr><th scope="col">Tệp</th><th scope="col">Loại</th><th scope="col">Job</th><th scope="col">Logic</th><th scope="col">Phụ thuộc và giữ tối thiểu</th><th scope="col">Lý do</th><th scope="col">Trạng thái</th></tr></thead>
+          <tbody id="storageRows"></tbody>
+        </table>
+      </div>
+    </section>
+    <div id="progressData" hidden>
+      <div class="progress-summary">
+        <section aria-labelledby="summaryLabel">
+          <h2 id="summaryLabel">Có thể dùng được gì</h2>
+          <ul id="verifiedList"></ul>
+          <p id="latestVerified"></p>
+          <p id="summaryActivity"></p>
+        </section>
+        <section aria-labelledby="nextLabel">
+          <h2 id="nextLabel">Ba việc tiếp theo</h2>
+          <ol id="nextSteps"></ol>
+        </section>
+      </div>
+      <section class="progress-metrics" id="metrics" aria-label="Kết quả kiểm"></section>
+      <section class="progress-panel" aria-labelledby="criteriaTitle">
+        <div class="progress-heading secondary"><div><h2 id="criteriaTitle">Bằng chứng theo tính năng</h2><p id="implementation"></p></div>
+          <details id="scopeChange"><summary>Phạm vi benchmark</summary><div id="scopeInfo"></div></details>
+        </div>
+        <div class="progress-filters">
+          <label>Phạm vi<select id="scope"><option value="">Tất cả</option><option>CORE</option><option>RELEASE</option><option>OPTIONAL</option></select></label>
+          <label>Trạng thái<select id="filterStatus"><option value="">Tất cả</option><option>PASS</option><option>FAIL</option><option>BLOCKED</option><option>NOT_RUN</option><option>STALE</option><option>ERROR</option><option>INCONCLUSIVE</option></select></label>
+          <label>Nhóm<select id="feature"><option value="">Tất cả</option></select></label>
+          <label>Style pack<select id="style"><option value="">Tất cả</option></select></label>
+          <label>Benchmark<select id="version"></select></label>
+        </div>
+        <div class="progress-table-wrap">
+          <table>
+            <thead><tr><th scope="col">Tính năng</th><th scope="col">Triển khai</th><th scope="col">Kiểm chứng</th><th scope="col">Bằng chứng</th><th scope="col">Cần làm tiếp</th></tr></thead>
+            <tbody id="criteria"></tbody>
+          </table>
+          <p id="criteriaEmpty" class="progress-empty" hidden></p>
+        </div>
+      </section>
+      <section id="runsPanel" class="progress-panel" aria-labelledby="runsTitle">
+        <div class="progress-heading secondary">
+          <div><h2 id="runsTitle">Lịch sử chạy</h2><p id="activeWork">Chưa có tín hiệu công việc.</p></div>
+          <a href="/?tab=exports" class="progress-button">Mở Outputs</a>
+        </div>
+        <form id="runForm" class="progress-controls">
+          <label>Bộ kiểm<select id="suite"><option value="smoke">Smoke</option><option value="core-e2e">Core E2E</option><option value="context">Context · Prefix</option></select></label>
+          <p id="budget"></p>
+          <button type="submit" class="primary">Chạy kiểm</button>
+          <button type="button" id="rerun">Chạy lại mục cần kiểm</button>
+        </form>
+        <ol id="runs" class="progress-runs"></ol>
+        <form id="compareForm" class="progress-controls" hidden>
+          <label>Lần trước<select id="compareBefore" required></select></label>
+          <label>Lần sau<select id="compareAfter" required></select></label>
+          <button type="submit">So kết quả</button>
+          <p id="compareResult" role="status"></p>
+        </form>
+      </section>
+      <footer class="progress-meta" id="meta"></footer>
+    </div>
+  </main>
+  <dialog id="criterionDialog" class="progress-dialog" aria-labelledby="dialogTitle">
+    <div class="progress-heading secondary"><h2 id="dialogTitle"></h2><form method="dialog"><button aria-label="Đóng chi tiết">Đóng</button></form></div>
+    <div id="dialogContent"></div>
+  </dialog>
+  <script src="/progress.js"></script>
+  <script src="/progress-storage.js"></script>
+</body>
+</html>
+

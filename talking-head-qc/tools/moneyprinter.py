@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 from uuid import uuid4
 
@@ -52,6 +53,8 @@ def main():
     if not Path(uv).is_file():raise FileNotFoundError('uv is unavailable; supply --uv')
     out.mkdir(parents=True,exist_ok=False)
     # Freeze acceptance targets from the requested input before any rendering.
+    # The Windows embedded Python runtime excludes the script directory.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     from qc_profile import prepare
     delivery=dict(platform=args.platform,width=expected_width,height=expected_height,min_seconds=max(0,expected_duration-.5),max_seconds=expected_duration+.5,caption_mode='burned_in_and_sidecar',language=args.language,required_beats=[args.beat])
     planned_source_duration=float(probe(args.video)['format']['duration'])
@@ -91,15 +94,17 @@ def main():
     style=f'Style: Default,Arial,{round(width*.058)},&H00FFFFFF,&H00FFFFFF,&H0010141A,&H80000000,0,0,0,0,100,100,0,0,1,3,0,2,{round(width*.06)},{round(width*.06)},{round(height*.15)},1'
     ass=re.sub(r'(?m)^Style: Default,.*$',style,ass)
     (out/'captions.ass').write_text(ass,encoding='utf-8')
-    vf='ass=captions.ass'
-    with (out/'final-encode.log').open('w',encoding='utf-8') as log:
-        encode=['ffmpeg','-hide_banner','-nostdin','-i','moneyprinter-source.mp4',
-          '-vf',vf,'-af','loudnorm=I=-16:TP=-1:LRA=11','-map','0:v:0','-map','0:a:0','-r','30','-fps_mode','cfr',
+    # libass uses fopen on Windows, which can fail in deep campaign folders.
+    # Keep only the small filter input in a short staging directory.
+    with tempfile.TemporaryDirectory(prefix='mpt-ass-') as filter_dir, (out/'final-encode.log').open('w',encoding='utf-8') as log:
+        shutil.copyfile(out/'captions.ass',Path(filter_dir)/'captions.ass')
+        encode=['ffmpeg','-hide_banner','-nostdin','-i',str(out/'moneyprinter-source.mp4'),
+          '-vf','ass=captions.ass','-af','loudnorm=I=-16:TP=-1:LRA=11','-map','0:v:0','-map','0:a:0','-r','30','-fps_mode','cfr',
           '-c:v','h264_nvenc','-preset','p5','-cq','18','-pix_fmt','yuv420p',
           '-c:a','aac','-ar','48000','-b:a','192k','-color_primaries','bt709',
-          '-color_trc','bt709','-colorspace','bt709','-movflags','+faststart','edit.mp4']
+          '-color_trc','bt709','-colorspace','bt709','-movflags','+faststart',str(out/'edit.mp4')]
         try:
-            subprocess.run(encode,cwd=out,env=env,stdout=log,stderr=subprocess.STDOUT,check=True)
+            subprocess.run(encode,cwd=filter_dir,env=env,stdout=log,stderr=subprocess.STDOUT,check=True)
         except subprocess.CalledProcessError:
             # Retry only final encoding on CPU. Preserve the failed GPU output,
             # and do not repeat the MoneyPrinter job/provider stages.
@@ -107,7 +112,7 @@ def main():
             if partial.exists():partial.rename(out/'edit.failed-nvenc.mp4')
             start=encode.index('-c:v');encode[start:start+6]=['-c:v','libx264','-preset','medium','-crf','18']
             log.write('\nNVENC encode failed; retrying final encode only with libx264.\n');log.flush()
-            subprocess.run(encode,cwd=out,env=env,stdout=log,stderr=subprocess.STDOUT,check=True)
+            subprocess.run(encode,cwd=filter_dir,env=env,stdout=log,stderr=subprocess.STDOUT,check=True)
     media=probe(out/'edit.mp4');video=next(s for s in media['streams'] if s['codec_type']=='video')
     duration=float(media['format']['duration'])
     # Acceptance targets come from the requested aspect and input narration,

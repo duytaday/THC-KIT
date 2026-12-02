@@ -126,6 +126,13 @@ class AttestationTests(unittest.TestCase):
 
     def test_stale_render_dependency_rejects_approval_before_a_review_is_written(self):
         import qc_bridge
+        (self.folder / 'captions.srt').write_text('synthetic captions', encoding='utf-8')
+        media.write_json(self.folder / 'acceptance-profile.json', {'proof_followups': []})
+        media.write_json(self.folder / 'render-project.json', {})
+        bundle = {name: media.sha(self.folder / name) for name in
+                  ('edit.mp4', 'captions.srt', 'acceptance-profile.json', 'render-project.json')}
+        media.write_json(self.folder / 'qc.json', dict(duration_seconds=8, status='NEEDS_REVIEW',
+                                                     issues=[], bundle=bundle))
         body=self.body();body['attestation']['reviewer_kind']='human'
         with patch('qc_bridge.verify_dependencies',side_effect=ValueError('A render dependency changed')) as verify:
             with self.assertRaisesRegex(ValueError,'dependency changed'):qc_bridge.approve(self.folder,body)

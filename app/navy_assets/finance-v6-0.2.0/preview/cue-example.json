@@ -1,0 +1,80 @@
+[
+  {
+    "id": "intro:cash_settle",
+    "localFrame": 11,
+    "sound": "paper",
+    "asset": "assets/sfx/paper.wav"
+  },
+  {
+    "id": "intro:clock_start",
+    "localFrame": 46,
+    "sound": "tick",
+    "asset": "assets/sfx/tick.wav"
+  },
+  {
+    "id": "intro:question",
+    "localFrame": 82,
+    "sound": "landing",
+    "asset": "assets/sfx/landing.wav"
+  },
+  {
+    "id": "inflation:price",
+    "localFrame": 53,
+    "sound": "paper",
+    "asset": "assets/sfx/paper.wav"
+  },
+  {
+    "id": "inflation:future_price",
+    "localFrame": 181,
+    "sound": "landing",
+    "asset": "assets/sfx/landing.wav"
+  },
+  {
+    "id": "inflation:wallet",
+    "localFrame": 341,
+    "sound": "paper",
+    "asset": "assets/sfx/paper.wav"
+  },
+  {
+    "id": "inflation:shortfall",
+    "localFrame": 521,
+    "sound": "lock",
+    "asset": "assets/sfx/lock.wav"
+  },
+  {
+    "id": "power:power_result",
+    "localFrame": 92,
+    "sound": "basket",
+    "asset": "assets/sfx/basket.wav"
+  },
+  {
+    "id": "return:receipt",
+    "localFrame": 16,
+    "sound": "paper",
+    "asset": "assets/sfx/paper.wav"
+  },
+  {
+    "id": "return:inspection",
+    "localFrame": 60,
+    "sound": "lock",
+    "asset": "assets/sfx/lock.wav"
+  },
+  {
+    "id": "return:result",
+    "localFrame": 88,
+    "sound": "basket",
+    "asset": "assets/sfx/basket.wav"
+  },
+  {
+    "id": "cta:comment",
+    "localFrame": 208,
+    "sound": "tick",
+    "asset": "assets/sfx/tick.wav"
+  },
+  {
+    "id": "cta:follow",
+    "localFrame": 240,
+    "sound": "doorbell",
+    "asset": "assets/sfx/doorbell.wav"
+  }
+]

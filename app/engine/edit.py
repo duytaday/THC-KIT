@@ -31,7 +31,8 @@ def event(start, end, style, body):
 
 def caption_y(plan,start,end,preferred):
     boxes=[q['anchors'][key] for q in plan.get('proof',[]) if q['start']<end and q['end']>start
-           for key in ('roi','result_roi','contact_roi') if q.get('anchors',{}).get(key)]
+           for key in ('roi','result_roi','contact_roi') if q.get('anchors',{}).get(key)
+           and (key != 'result_roi' or q.get('caption_result_at', q['start']) < end)]
     for y in dict.fromkeys((preferred,390 if preferred>900 else 1500)):
         if not any(x<1020 and x+w>60 and top<y+85 and top+h>y-85 for x,top,w,h in boxes):return y
     raise ValueError('Captions overlap the supplied target/result at both positions. Adjust the source crop or insert before exporting.')
@@ -154,8 +155,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         title = for_ass(literal(punch["title"]))
         pop = r"{\pos(540,422)\fscx85\fscy85\t(0,140,\fscx104\fscy104)\t(140,240,\fscx100\fscy100)}"
         lines.append(event(start, end, "Title", pop + title))
-    if plan.get('motion_specs'):
+    finance = plan.get('finance_style2')
+    finance_opening = None
+    if plan.get('motion_specs') or finance:
         lines=[line.replace('Dialogue: 0,','Dialogue: 10,',1) for line in lines]
+    if finance:
+        import finance_style2
+        finance_opening = finance_style2.opening_ass(finance, clock, plan)
+        if finance_opening:
+            (out/'finance-opening.ass').write_text(finance_opening, encoding='utf-8-sig')
+        lines.extend(finance_style2.panel_lines(finance['routes'], clock))
     (out / "captions.ass").write_text(ass + "\n".join(lines) + "\n", encoding="utf-8-sig")
     if plan.get('motion_specs'):
         import motion_render
@@ -249,6 +258,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         graph.append(f"[{picture}][coverpic]overlay=shortest=1:enable='lt(t,0.4)'[covered]")
         picture = "covered"
     audio = "speech"
+    if finance_opening:
+        graph.append(f"[{picture}]ass=finance-opening.ass:fontsdir=fonts[financehook]")
+        picture = "financehook"
     graph.append(f"[{picture}]ass=captions.ass:fontsdir=fonts[captioned]")
     brand=plan.get('branding')
     if brand:

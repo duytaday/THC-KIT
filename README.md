@@ -1,5 +1,9 @@
 # Talking Head Cutroom
 
+Claude Code users can start with the [project workflow and commands](CLAUDE.md).
+
+A campaign can now travel from AutoContent through THC to AutoPost drafts in one local workflow. [Run AutoMarketing](docs/operations/DEPLOYMENT_GUIDE.md) or [check the verified scope](IMPLEMENTATION_STATUS.md).
+
 A local Codex workflow for English or Vietnamese presenter videos. Use a separate checkout for each client's work. Keep original media, briefs and revision folders on that client's machine.
 
 The [source-bound demo focus CLI](docs/DEMO-FOCUS-RECIPE.md) adds readable control

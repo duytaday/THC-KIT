@@ -1,0 +1,6 @@
+# Pack manifests lock the exact source bytes used by the renderer.
+app/navy_assets/** -text
+app/finance_style2_assets/** -text
+app/automarketing/*.py -text
+app/finance*.cjs -text
+src/templates/qtc-finance-motion/** -text

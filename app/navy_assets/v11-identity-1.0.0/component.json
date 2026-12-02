@@ -1,0 +1,34 @@
+{
+  "id": "v11-identity@1.0.0",
+  "fps": 30,
+  "frames": 143,
+  "entry": {
+    "name": 4,
+    "brand": 12,
+    "role": 20,
+    "specialty": 31,
+    "badges": [
+      14,
+      24,
+      34,
+      44
+    ]
+  },
+  "events": [
+    {
+      "file": "identity-pulse.wav",
+      "startFrame": 39,
+      "sha256": "5d3146ca27115b42bd03683b15d88b884f53b7b721df937d7f6fb3891416de2f",
+      "bed_correlation": 0.0014
+    },
+    {
+      "file": "finance-settle.wav",
+      "startFrame": 75,
+      "sha256": "2fdc39ff67f267f107d2e90d948ae8dc38e223dc45e9ae81b64be8aca15cb822",
+      "bed_correlation": 0.0022
+    }
+  ],
+  "reference_sha256": "1d955bb3b79aa534581c913dfaa60c764c618c4fc0fdafc7d6134cb5489f57ed",
+  "comparison_bed_sha256": "41bd237a3477fc80e818dd4dfc711b1f89bc6becf97ef464194245d353c28b8b",
+  "method": "Voice-bed cancellation against time-aligned V7; spectral suppression of shared content; trimmed isolated V11 accents."
+}

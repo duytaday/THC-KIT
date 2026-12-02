@@ -123,6 +123,28 @@ class AnimationContractTests(unittest.TestCase):
         self.assertEqual(result['sfx'][0]['anchor'],'press')
         self.assertEqual(s['objects'][0]['rect'],[.1,.1,.5,.05])
 
+    def test_quick_click_keeps_screen_evidence_without_cramped_target_outline(self):
+        anchors = [
+            dict(id='button', kind='control', frame=6, roi=[.2,.3,.2,.05]),
+            dict(id='press', kind='contact', frame=18, roi=[.3,.33,.01,.01]),
+            dict(id='done', kind='result', frame=27, roi=[.2,.4,.4,.08]),
+        ]
+        ctx = dict(request='demo', texts=[], frames=78, protected=[], proof=dict(data_class='real_screen'),
+                   anchors=anchors)
+        result, _ = specs.compile_spec(specs.rules(ctx), ctx)
+        self.assertEqual(result['evidence'], 'real_screen')
+        self.assertEqual([obj['anchor'] for obj in result['objects']], ['press', 'done'])
+        self.assertEqual([anchor['frame'] for anchor in anchors], [6,18,27])
+
+    def test_captions_clear_the_demo_result_in_output_pixels(self):
+        from engine.edit import caption_y
+
+        plan = {"proof": [{"start": 6.2, "end": 8.8, "caption_result_at": 7.1,
+                           "anchors": {"result_roi": [225,990,585,495]}}]}
+        self.assertEqual(caption_y(plan, 6.2, 7, 1536), 1536)
+        self.assertEqual(caption_y(plan, 7, 7.5, 1536), 390)
+        self.assertEqual(caption_y(plan, 8.8, 9, 1536), 1536)
+
     def test_ass_escape_and_source_text_survive(self):
         e=self.entry()
         with tempfile.TemporaryDirectory() as d:

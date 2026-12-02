@@ -9,6 +9,7 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
 from engine import edit, media, planner
 from assignments import match_scripts
@@ -71,6 +72,7 @@ class Workspace:
         self.archive_lock = threading.Lock()
         self.doc = self.root / "workspace.json"
         self.lock = threading.RLock()
+        self.storage_reservations = {}
         from evaluation_access import Access
         self.evaluation_access=Access(self.root)
         self.data = (
@@ -82,6 +84,9 @@ class Workspace:
         series_library.migrate(self)
         self.pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="cutroom")
         for asset in self.data['assets'].values():self.evaluation_access.asset(asset)
+        for task in self.data.get("portrait_renders", {}).values():
+            if not task.get("done"):
+                task.update(done=True, message="Lần dựng trước bị ngắt. Có thể xuất lại timeline đã lưu.")
         self.setup = ""
         self.installing = False
         for j in self.data["jobs"].values():
@@ -105,6 +110,8 @@ class Workspace:
     def snapshot(self):
         with self.lock:
             d = copy.deepcopy(self.data)
+            from delivery_registry import indexed
+            d["delivered_outputs"] = indexed(self.root, d, self.evaluation_access)
             d['scene_generating']=sorted(self.artifacts.generating)
             model_file=self.root/'models/animation-spec/candidate.json'
             d['animation_model']=({k:v for k,v in json.loads(model_file.read_text(encoding='utf-8')).items() if k!='folder'} if model_file.exists() else None)
@@ -131,9 +138,48 @@ class Workspace:
                 "capabilities": {'local_renderer':self.tools,'openbot':{'cli_found':bool(shutil.which('openbot')),'connected':False},'mausbot':{'cli_found':bool(shutil.which('mausbot')),'connected':False},'trained_presets':False},
             }
 
-    def import_asset(self, path, name, kind, parent_source=None, collection='',source_role=None,owners=()):
+    def _existing_recording(self, checksum, collection, episode):
+        jobs = self.data['jobs']
+        candidates = []
+        for asset_id, asset in self.data['assets'].items():
+            job = jobs.get(asset_id)
+            if not job or asset['kind'] != 'host' or asset.get('source_sha256') != checksum:
+                continue
+            if job.get('collection', '') != collection:
+                continue
+            if episode is not None and (job.get('archived') or job.get('parent_source')
+                                        or job.get('auto_episode_id') not in (None, episode)):
+                continue
+            candidates.append((job, asset))
+        candidates.sort(key=lambda pair: (bool(pair[0].get('archived')),
+                                          episode is not None and pair[0].get('auto_episode_id') != episode,
+                                          pair[1].get('created', 0), pair[1]['id']))
+        for job, asset in candidates:
+            try:
+                saved = Path(asset['path']).resolve(strict=True)
+                if saved.is_relative_to(self.root) and media.sha(saved) == checksum:
+                    return job['id']
+            except OSError:
+                continue
+        return None
+
+    def import_asset(self, path, name, kind, parent_source=None, collection='',source_role=None,owners=(),
+                     *, episode=None, with_status=False):
         self.evaluation_access.import_media(path)
         if source_role not in (None,'broll','style_reference'):raise ValueError('Choose B-roll or style reference')
+        collection = str(collection).strip()[:80]
+        sha = media.sha(path) if kind == 'host' else None
+        with self.lock if kind == 'host' else nullcontext():
+            existing = self._existing_recording(sha, collection, episode) if sha and not parent_source else None
+            if existing:
+                if episode is not None and self.data['jobs'][existing].get('auto_episode_id') is None:
+                    self.data['jobs'][existing]['auto_episode_id'] = episode
+                    self.save()
+                return (existing, True) if with_status else existing
+            asset_id = self._store_asset(path, name, kind, parent_source, collection, source_role, owners, episode)
+            return (asset_id, False) if with_status else asset_id
+
+    def _store_asset(self, path, name, kind, parent_source, collection, source_role, owners, episode):
         with self.lock:
             if parent_source and (kind!='host' or parent_source not in self.data['jobs']):raise ValueError('Choose an existing source recording for a new take.')
             parent=copy.deepcopy(self.data['jobs'].get(parent_source)) if parent_source else None
@@ -210,15 +256,26 @@ class Workspace:
                 family=parent.get('source_family',parent['id']) if parent else asset_id
                 take=max([j.get('take_number',1) for j in self.data['jobs'].values() if j.get('source_family',j['id'])==family]+[0])+1
                 settings=copy.deepcopy(DEFAULT)
+                label = parent.get('label', '') if parent else ''
                 if parent:
                     for k in DEFAULT:
                         if k not in ('script','inserts','events','posting_cover'):settings[k]=copy.deepcopy(parent['settings'].get(k,DEFAULT[k]))
+                else:
+                    used = {(j.get('label') or self.data['assets'].get(j['id'], {}).get('name', '')).casefold()
+                            for j in self.data['jobs'].values() if j.get('collection', '') == collection}
+                    display = name
+                    number = 2
+                    while display.casefold() in used:
+                        display = f"{Path(name).stem[:78]} ({number}){Path(name).suffix}"
+                        number += 1
+                    if display != name:
+                        label = display
                 self.data["jobs"][asset_id] = {
                     "id": asset_id,
                     "settings": settings,
                     "source_family":family,"parent_source":parent_source,"take_number":take,
-                    "collection":parent.get('collection','') if parent else str(collection)[:80],
-                    "label":parent.get('label','') if parent else '',
+                    "collection":parent.get('collection','') if parent else collection,
+                    "label":label,
                     "reference_script":parent['settings']['script'] if parent else '',
                     "status": "Draft",
                     "stage": "New take: attach and align this recording’s own script." if parent else '',
@@ -226,6 +283,8 @@ class Workspace:
                     "latest": "",
                     "updated": clock(),
                 }
+                if episode is not None:
+                    self.data['jobs'][asset_id]['auto_episode_id'] = episode
             self.save()
         return asset_id
 
@@ -467,22 +526,42 @@ class Workspace:
             self.save()
 
     def run(self, key):
+        from storage import Storage
         started=time.monotonic()
         with self.lock:
             j = self.data["jobs"][key]
             if j["status"] != "Queued":
                 return
+            try:
+                space = Storage(self).admit_render(key, self.data["assets"][key])
+            except (OSError, ValueError, RuntimeError) as exc:
+                j.update(status="BLOCKED_STORAGE", stage=str(exc))
+                self.save()
+                return
+            if space["shortfall_bytes"]:
+                j.update(status="BLOCKED_STORAGE", storage=space,
+                         stage=f"Render needs about {space['shortfall_bytes'] / 1024**2:.0f} MiB more free space.")
+                self.save()
+                return
+            j.pop("storage", None)
             j.update(status="Rendering", stage="Analyzing speech")
             self.save()
+            self.storage_reservations[key] = space["estimate_bytes"]
             settings = copy.deepcopy(j["settings"])
             revision = j["revision"]
+            auto_render_binding = j.get("auto_render_binding")
+            episodes = self.data.get("auto_runs", {}).get(j.get("auto_run"), {}).get("episodes", [])
+            pending = next((e.get("pending_master", {}) for e in episodes if e.get("job") == key), {})
+            pickup_repair = (copy.deepcopy(pending.get("pickup_repair")) if auto_render_binding
+                             and pending.get("binding") == auto_render_binding else None)
+            finance_binding = copy.deepcopy(j.get('finance_style2'))
             assets = copy.deepcopy(self.data["assets"])
             host = assets[key]
             previous=next((copy.deepcopy(e) for e in reversed(self.data['exports']) if e['job']==key),None)
         eid = ident()
         temp = self.root / "work" / eid
-        temp.mkdir()
         try:
+            temp.mkdir()
             if host.get('source_sha256') and media.sha(host['path'])!=host['source_sha256']:raise ValueError('The original source file changed. Import it as a new take; prior timings were preserved.')
             creator_context=None
             if j.get('creator_requested'):
@@ -507,11 +586,17 @@ class Workspace:
             import series_studio,series_library
             series_library.validate_output(self,key,settings)
             series_studio.assemble(self,key,plan)
+            if pickup_repair:
+                plan['pickup_repair'] = pickup_repair
             if creator_context:
                 import openings
                 openings.apply(plan,settings,assets)
             import planner_policy
             notes['planner']=planner_policy.apply(self.root,host,settings,plan,assets)
+            if finance_binding:
+                import finance_style2
+                finance_style2.apply(finance_binding, host, settings, plan)
+                notes['finance_style2'] = finance_binding
             media.write_json(temp/'planner-receipt.json',notes['planner'])
             fonts = temp / "fonts"
             fonts.mkdir()
@@ -592,6 +677,9 @@ class Workspace:
                         "technical": report,
                     }
                 )
+                if auto_render_binding:
+                    self.data["exports"][-1]["auto_render_binding"] = auto_render_binding
+                    j.pop("auto_render_binding", None)
                 j.update(status='Failed' if kit_report['status']=='BLOCKED' else 'Needs revision' if kit_report['status']=='REVISE' else "For review", stage='QC needs attention: '+kit_report.get('error','Confirmed defect') if kit_report['status'] in ('BLOCKED','REVISE') else 'Technical checks passed · editorial review needed', latest=eid)
                 if j.get('auto_run'):
                     import headless
@@ -606,10 +694,18 @@ class Workspace:
                 temp.rename(failed)
             with self.lock:
                 j.update(status="Failed", stage=str(e)[-1200:] or type(e).__name__)
+                try:
+                    Storage(self).record_failed(eid, key, host)
+                except (ValueError, OSError):
+                    pass
                 self.save()
         finally:
-            if temp.exists():
-                shutil.rmtree(temp, ignore_errors=True)
+            try:
+                if temp.exists():
+                    shutil.rmtree(temp, ignore_errors=True)
+            finally:
+                with self.lock:
+                    self.storage_reservations.pop(key, None)
 
     def first_cut(self,ids,niche=None,story_format=None,request_id=None,expected_revisions=None):
         if request_id is not None:
@@ -713,6 +809,7 @@ class Workspace:
                     import review_attestation
                     review_attestation.validate(folder,body,run_id=entry['id'],allow_test=True)
                     import qc_bridge
+                    qc_bridge.frozen_review_profile(folder)
                     qc_bridge.verify_dependencies(folder)
                     return dict(validated=True,approval_recorded=False,release=entry['verdict'],scope='Validation only; no human sign-off or release receipt')
                 import qc_bridge

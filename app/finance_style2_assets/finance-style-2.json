@@ -1,0 +1,58 @@
+{
+  "format": "thc-series-preset/1",
+  "name": "Finance Style 2 · Demo Safe",
+  "version": 2,
+  "creator": "quantechcap",
+  "series": "QuanTechCap Finance",
+  "params": {
+    "theme": "paper",
+    "box_style": "lines",
+    "palette": {
+      "fill_color": "#101F38",
+      "text_color": "#F8FAFC"
+    },
+    "treatment": "fade",
+    "entrance_frames": 7,
+    "allowed_treatments": [
+      "static",
+      "fade",
+      "slide"
+    ],
+    "caption_style": "clean",
+    "font_family": "DejaVu Sans",
+    "font_size": 54,
+    "safe_area_policy": "native_per_frame",
+    "transition": "hard_cut",
+    "control_at_contact": true,
+    "sfx_enabled": true,
+    "sfx_gain_db": -26,
+    "contact_offset_frames": 0,
+    "music_mode": "off",
+    "role_treatments": {
+      "explain": "fade",
+      "demo": "slide",
+      "cta": "fade"
+    },
+    "role_params": {
+      "hook": {
+        "effects_enabled": false,
+        "sfx_enabled": false
+      },
+      "cta": {
+        "entrance_frames": 7
+      }
+    }
+  },
+  "locked_fields": [
+    "palette",
+    "font_family",
+    "font_size",
+    "caption_style",
+    "safe_area_policy",
+    "transition",
+    "music_mode",
+    "role_treatments",
+    "role_params"
+  ],
+  "model": "rules"
+}

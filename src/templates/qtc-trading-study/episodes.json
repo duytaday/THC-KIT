@@ -1,0 +1,198 @@
+{
+  "7": {
+    "scenes": [
+      [
+        "compounding",
+        "Lãi mới nhập vào vốn",
+        "TRIỆU ĐỒNG · LÃI 10%/NĂM"
+      ],
+      [
+        "compareGrowth",
+        "Hai đường tăng trưởng",
+        "TRIỆU ĐỒNG · CÙNG VỐN, CÙNG KỲ HẠN"
+      ],
+      [
+        "drawdown",
+        "Tăng 50%, rồi giảm 50%",
+        "CHỈ SỐ VỐN · BAN ĐẦU = 100"
+      ]
+    ],
+    "cuts": [
+      [
+        204,
+        324,
+        "6266261",
+        2,
+        "một năm lãi 10%",
+        "Tính tiền lãi",
+        "Vốn đầu kỳ",
+        "Nhân lãi suất năm",
+        "Nếu chỉ tính trên vốn gốc",
+        "Lãi đơn"
+      ],
+      [
+        1215,
+        1300,
+        "7691555",
+        3,
+        "đầu tư phải có thua lỗ",
+        "Kết quả đầu tư",
+        "Lãi và lỗ",
+        "Cùng theo dõi trên danh mục",
+        "Kết quả từng kỳ có thể khác nhau",
+        "Rủi ro"
+      ]
+    ]
+  },
+  "8": {
+    "scenes": [
+      [
+        "trades",
+        "Đếm 10 giao dịch",
+        "NHẬT KÝ LỆNH · VÍ DỤ TRONG TẬP"
+      ],
+      [
+        "pnl",
+        "Lãi lỗ qua 10 lệnh",
+        "P&L TÍCH LŨY · TRIỆU ĐỒNG"
+      ],
+      [
+        "expectancy",
+        "Mỗi lệnh thực lãi bao nhiêu?",
+        "KỲ VỌNG MẪU · 10 GIAO DỊCH"
+      ]
+    ],
+    "cuts": [
+        {
+          "role": "trade-journal",
+          "start": 438,
+          "end": 519,
+          "keyword": "tổng thắng trừ tổng thua",
+          "example": {"wins": 7, "gain": 1, "losses": 3, "loss": 3}
+        },
+      [
+        1143,
+        1218,
+        "6780083",
+        2,
+        "thắng ít nhưng vẫn có thể có lãi",
+        "Soát kết quả giao dịch",
+        "Tỷ lệ thắng",
+        "Đếm theo số lệnh",
+        "Quy mô lãi / lỗ",
+        "Đo bằng tiền"
+      ]
+    ]
+  },
+  "9": {
+    "scenes": [
+      [
+        "horizon",
+        "Khi nào cần rút tiền?",
+        "KẾ HOẠCH VỐN · THỜI GIAN"
+      ],
+      [
+        "forcedSale",
+        "Rút tiền giữa nhịp giảm",
+        "GIẢ ĐỊNH · TRIỆU ĐỒNG"
+      ],
+      [
+        "liquidity",
+        "Ba điều cần đối chiếu",
+        "PHÂN BỔ VỐN · THEO NHU CẦU"
+      ]
+    ],
+    "cuts": [
+      [
+        222,
+        342,
+        "7580270",
+        6,
+        "chứng khoán, Bitcoin",
+        "Các kênh đang cân nhắc",
+        "Cổ phiếu / Bitcoin",
+        "Tài sản biến động giá",
+        "Câu hỏi tiếp theo",
+        "Bao giờ cần tiền?"
+      ],
+      [
+        1300,
+        1382,
+        "34828872",
+        2,
+        "nguồn thu nhập ổn định",
+        "Dòng tiền cá nhân",
+        "Thu nhập thường kỳ",
+        "Đáp ứng chi tiêu",
+        "Khoản chưa cần dùng",
+        "Có thể giữ lâu hơn"
+      ]
+    ]
+  },
+  "10": {
+    "scenes": [
+      [
+        "sector",
+        "10 mã ngân hàng",
+        "DANH MỤC MINH HỌA · MÃ GIẢ ĐỊNH"
+      ],
+      [
+        "assets",
+        "Từng kênh phản ứng ra sao?",
+        "GIÁ VÀ THANH KHOẢN · KỊCH BẢN"
+      ],
+      [
+        "correlation",
+        "Khi thị trường cùng giảm",
+        "PHẢN ỨNG TƯƠNG ĐỐI · MINH HỌA"
+      ]
+    ],
+    "cuts": [
+      [
+        252,
+        378,
+        "6773873",
+        4,
+        "nhiều cổ phiếu khác nhau",
+        "Rà soát danh mục",
+        "Cột mã",
+        "Đếm số cổ phiếu",
+        "Cột ngành",
+        "Kiểm mức tập trung"
+      ]
+    ]
+  },
+  "11": {
+    "scenes": [
+      [
+        "alternatives",
+        "Đặt các kênh cạnh nhau",
+        "KHUNG SO SÁNH · KHÔNG PHẢI GIÁ THỊ TRƯỜNG"
+      ],
+      [
+        "rate",
+        "Tiền lãi sau một năm",
+        "GIẢ ĐỊNH 9,5%/NĂM · TRIỆU ĐỒNG"
+      ],
+      [
+        "terms",
+        "Từ gửi vốn đến đáo hạn",
+        "ĐIỀU KIỆN TIỀN GỬI"
+      ]
+    ],
+    "cuts": [
+      [
+        189,
+        291,
+        "14609097",
+        2,
+        "bất động sản, vàng",
+        "Đối chiếu các lựa chọn",
+        "Bất động sản / vàng",
+        "Giá mua và giá bán",
+        "Tiền gửi",
+        "Lãi suất và kỳ hạn"
+      ]
+    ]
+  }
+}

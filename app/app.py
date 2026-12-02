@@ -119,6 +119,21 @@ class Handler(BaseHTTPRequestHandler):
             u = urllib.parse.urlsplit(self.path)
             p = u.path
             ws = self.server.ws
+            if p in ('/api/benchmark', '/api/benchmark/report'):
+                import product_benchmark
+                return self.result(product_benchmark.status(ws.root))
+            if p.startswith('/api/benchmark/evidence/'):
+                import product_benchmark
+                query = urllib.parse.parse_qs(u.query)
+                return self.file(product_benchmark.evidence_path(ws.root,p.rsplit('/',1)[-1],query['file'][0]))
+            if p == '/api/benchmark/run':
+                import product_benchmark
+                query = urllib.parse.parse_qs(u.query)
+                return self.result(product_benchmark.attempt_details(ws.root,query['id'][0]))
+            if p == '/api/benchmark/compare':
+                import product_benchmark
+                query = urllib.parse.parse_qs(u.query)
+                return self.result(product_benchmark.compare(ws.root,query['before'][0],query['after'][0]))
             if p == '/api/stock/library':
                 import asset_library
                 return self.result(asset_library.snapshot(ws,urllib.parse.parse_qs(u.query).get('q',[None])[0]))
@@ -126,6 +141,12 @@ class Handler(BaseHTTPRequestHandler):
                 import asset_library
                 _,_,asset_id,kind=p.split('/')
                 return self.file(asset_library.media_path(ws,asset_id,kind))
+            if p.startswith('/style-preview/'):
+                import library_service
+                return self.file(library_service.preview_file(ws, p.removeprefix('/style-preview/')))
+            if p.startswith("/api/portrait/jobs/"):
+                with ws.lock:
+                    return self.result(ws.data.get("portrait_renders", {})[p.rsplit("/", 1)[1]])
             if p == '/api/library':
                 import library_service
                 return self.result(library_service.snapshot(ws))
@@ -150,6 +171,9 @@ class Handler(BaseHTTPRequestHandler):
                 import creator_editor
                 query=urllib.parse.parse_qs(u.query)
                 return self.result(creator_editor.read(ws,query['id'][0],query['export'][0]))
+            if p == "/api/output-revision":
+                from delivery_registry import signature
+                return self.result({"revision": signature(ws.root)})
             if p == "/api/state":
                 return self.result({**ws.snapshot(), "key": self.server.secret})
             if p=='/api/evals/gallery/search':
@@ -182,6 +206,22 @@ class Handler(BaseHTTPRequestHandler):
             if p.startswith('/generated/'):
                 _,_,run_id,index=p.split('/');run=ws.data['generative_runs'][run_id];output=run['receipt']['outputs'][int(index)]
                 return self.file(Path(run['folder'])/output['file'])
+            if p.startswith('/delivered-reference/'):
+                from delivery_registry import media_path,_verified
+                match=re.fullmatch(r'/delivered-reference/([a-f0-9]{64})\.mp4',p)
+                if not match:raise ValueError('Invalid reference comparison URL')
+                parent=media_path(ws.root,match[1],ws.evaluation_access)
+                folder=parent.with_suffix('.qualification');proof=json.loads((folder/'comparison.json').read_text(encoding='utf8'))
+                file=folder/'comparison.mp4'
+                if not file.resolve().is_relative_to(ws.root.resolve()) or proof['candidate_sha256']!=match[1] or not _verified(file,proof['sha256']):
+                    raise ValueError('Comparison changed')
+                return self.file(file)
+            if p.startswith("/delivered-media/"):
+                from delivery_registry import media_path
+                match = re.fullmatch(r"/delivered-media/([a-f0-9]{64})\.mp4", p)
+                if not match:
+                    raise ValueError("Invalid delivery URL")
+                return self.file(media_path(ws.root, match[1], ws.evaluation_access))
             if p in ('/sounds/click.wav','/sounds/slide.wav','/sounds/chime.wav'):
                 return self.file(HERE/'sounds'/Path(p).name)
             if p.startswith("/assets/"):
@@ -249,7 +289,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.file(f, label)
             if p == "/":
                 p = "/index.html"
-            if p not in ("/index.html", "/app.js", "/style.css", "/icon.svg", "/dm-sans.woff2", "/series.html", "/series.js", "/series.css", "/series-proof.js", "/library.html", "/library.js", "/stock-library.js", "/outputs-batch.js", "/posting-ui.js", "/retakes-ui.js"):
+            if p == "/progress":
+                p = "/progress.html"
+            if p in ("/progress.html", "/progress.js", "/progress.css", "/progress-storage.js"):
+                f = UI / p[1:]
+                return self.send_bytes(200,f.read_bytes(),MIME[f.suffix])
+            if p == "/feature-help.js":
+                return self.send_bytes(200,(UI / "feature-help.js").read_bytes(),MIME[".js"])
+            if p not in ("/index.html", "/app.js", "/style.css", "/icon.svg", "/dm-sans.woff2", "/series.html", "/series.js", "/series.css", "/series-proof.js", "/library.html", "/library.js", "/stock-library.js", "/talking-head.js", "/talking-head.css", "/outputs-batch.js", "/posting-ui.js", "/retakes-ui.js"):
                 return self.result({"error": "Not found"}, 404)
             f = UI / p[1:]
             self.send_bytes(200, f.read_bytes(), MIME[f.suffix])
@@ -320,13 +367,34 @@ class Handler(BaseHTTPRequestHandler):
                                 raise ValueError("Upload was interrupted.")
                             f.write(block)
                             left -= len(block)
-                    return self.result({"id": ws.import_asset(tmp, name, kind,q.get('parent_source',[None])[0],q.get('collection',[''])[0],q.get('role',[None])[0],q.get('owners',[''])[0].split(',') if q.get('owners',[''])[0] else [])}, 201)
+                    asset_id, reused = ws.import_asset(
+                        tmp, name, kind, q.get('parent_source', [None])[0],
+                        q.get('collection', [''])[0], q.get('role', [None])[0],
+                        q['owners'][0].split(',') if q.get('owners') else (), with_status=True,
+                    )
+                    return self.result({"id": asset_id, "reused": reused,
+                                        "archived": bool(ws.data['jobs'].get(asset_id, {}).get('archived'))},
+                                       200 if reused else 201)
                 finally:
                     tmp.unlink(missing_ok=True)
             if not 0 <= n <= 2 * 1024**2:
                 raise ValueError("Request is too large.")
             b = json.loads(self.rfile.read(n) or "{}")
             self._turn_request=b
+            if p in ("/api/portrait/save", "/api/portrait/render"):
+                import portrait_tracks
+                return self.result((portrait_tracks.save if p.endswith("/save") else portrait_tracks.queue)(ws,b))
+            if p == '/api/navy/style-choice':
+                from navy_workspace import choose_style
+                return self.result(choose_style(ws,b))
+            if p == '/api/navy/feedback':
+                from navy_workspace import feedback
+                return self.result(feedback(ws,b))
+            if p in ('/api/benchmark/run', '/api/benchmark/cancel'):
+                import product_benchmark_jobs
+                if p.endswith('/cancel'):
+                    return self.result(product_benchmark_jobs.cancel(ws.root,b['run_id']))
+                return self.result(product_benchmark_jobs.submit(ws.root,b),202)
             if p == '/api/retakes':
                 import retakes
                 return self.result(retakes.dispatch(ws,b))
@@ -350,6 +418,9 @@ class Handler(BaseHTTPRequestHandler):
             if p in ('/api/library/import','/api/library/choose'):
                 import library_service
                 return self.result(library_service.save(ws,b) if p.endswith('/import') else library_service.choose(ws,b))
+            if p == '/api/storage':
+                from storage import action
+                return self.result(action(ws, b.get('action'), b))
             if p == '/api/headless':
                 import headless
                 action=b['action'];request=b.get('request',{})

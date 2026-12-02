@@ -1,0 +1,1 @@
+The nine original outline SVGs and LICENSE come from https://github.com/tabler/tabler-icons/tree/v3.31.0/icons/outline. The UI and QTC Canvas share their SVG path geometry from finance/paths.json. Financial candle geometry uses @d3fc/d3fc-shape (locked in the template package).

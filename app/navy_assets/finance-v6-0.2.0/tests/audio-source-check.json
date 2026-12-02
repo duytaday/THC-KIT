@@ -1,0 +1,45 @@
+{
+  "scope": "Source SFX numerical check only; not final mix perceptual QA",
+  "checks": [
+    {
+      "file": "basket.wav",
+      "seconds": 0.22,
+      "sample_peak_dbfs": -18.0
+    },
+    {
+      "file": "doorbell.wav",
+      "seconds": 0.84,
+      "sample_peak_dbfs": -18.0
+    },
+    {
+      "file": "focus.wav",
+      "seconds": 0.42,
+      "sample_peak_dbfs": -18.0
+    },
+    {
+      "file": "landing.wav",
+      "seconds": 0.22,
+      "sample_peak_dbfs": -18.0
+    },
+    {
+      "file": "lock.wav",
+      "seconds": 0.22,
+      "sample_peak_dbfs": -18.0
+    },
+    {
+      "file": "panel.wav",
+      "seconds": 0.42,
+      "sample_peak_dbfs": -18.0
+    },
+    {
+      "file": "paper.wav",
+      "seconds": 0.22,
+      "sample_peak_dbfs": -18.0
+    },
+    {
+      "file": "tick.wav",
+      "seconds": 0.1,
+      "sample_peak_dbfs": -18.0
+    }
+  ]
+}

@@ -37,3 +37,4 @@ runtime/
 /docs/creator-ui-reference/*.png
 
 .thc-workspace.json
+/.vendor_repos/

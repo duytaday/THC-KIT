@@ -1,0 +1,25 @@
+{
+  "id": "qtc-navy-speech-cuts@1.0.0",
+  "base": "thc-qtc-finance-v6@0.2.0",
+  "headerPolicy": "fixed-opening-hook",
+  "showScenarioBadge": false,
+  "demo": {
+    "treatment": "basket-window",
+    "pacing": "cut-sequence",
+    "requiresFormula": "discount_purchasing_power",
+    "speechSpans": [
+      "horizon",
+      "inflation",
+      "result",
+      "interpretation"
+    ],
+    "charts": [
+      "price-index",
+      "annual-purchasing-power",
+      "nominal-vs-real",
+      "purchasing-power-share"
+    ]
+  },
+  "guidance": "Use transcript span IDs from this episode for horizon, inflation, result and interpretation. For a matching purchasing-power demo supply a chart_demo with licensed goods imagery. All amounts, period and rates must come from episode facts. Retain the stated rate assumption in the rate shot.",
+  "brollPolicy": "Use licensed, episode-relevant silent footage. Sequence the object, its handling and the transaction when the narration supports those beats. Bind every shot to transcript, asset, rights and source range."
+}

@@ -1,0 +1,168 @@
+{
+  "id": "qtc-preprocessing",
+  "kind": "EDITORIAL_PACK",
+  "brand": {
+    "name": "QuanTechCap"
+  },
+  "topic": "Ngăn rò rỉ dữ liệu khi chuẩn hóa trước backtest",
+  "keywords": [
+    "backtest",
+    "Python",
+    "mô hình",
+    "kiểm tra",
+    "chuẩn hóa"
+  ],
+  "angles": [
+    {
+      "id": "check",
+      "hook": "Bạn đã chuẩn hóa trước khi chia dữ liệu?",
+      "opening": "Bộ chuẩn hóa của bạn đã nhìn thấy tập kiểm từ khi nào?",
+      "format": "Lần theo thứ tự thao tác trên sơ đồ.",
+      "hypothesis": "Hỏi về một thao tác cụ thể sẽ giúp người học tự kiểm notebook."
+    },
+    {
+      "id": "cut",
+      "hook": "Dữ liệu tương lai lọt vào đâu?",
+      "opening": "Hãy lần theo một con đường ngắn từ tập kiểm trở về bước luyện.",
+      "format": "Đối chiếu hai đường đi của dữ liệu.",
+      "hypothesis": "Một sơ đồ nhân quả giúp người xem giải thích được lỗi."
+    },
+    {
+      "id": "exercise",
+      "hook": "Dòng fit đang dùng tập nào?",
+      "opening": "Tìm dòng fit trong notebook trước khi nhìn kết quả backtest.",
+      "format": "Bài tập rà một dòng mã.",
+      "hypothesis": "Một việc làm ngay sẽ giúp người học gửi ví dụ cụ thể."
+    }
+  ],
+  "sources": [
+    {
+      "id": "sklearn-leakage",
+      "kind": "primary",
+      "uri": "https://scikit-learn.org/stable/common_pitfalls.html#data-leakage",
+      "claim": "Chia tập luyện và tập kiểm trước khi học phép biến đổi. Chỉ fit bộ chuẩn hóa trên tập luyện, rồi dùng chính bộ đã fit để transform tập kiểm.",
+      "relevance": "Phần Data leakage trong tài liệu scikit-learn giải thích vì sao thông tin từ tập kiểm có thể làm sai đánh giá và cách áp dụng fit, transform.",
+      "verified_on": "2026-11-25"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "hook",
+      "seconds": 8,
+      "treatment": "title",
+      "title": "Bạn đã chuẩn hóa trước khi chia dữ liệu?",
+      "line": "Bạn lấy trung bình và độ lệch chuẩn từ tập nào?",
+      "caption": "Bộ chuẩn hóa của bạn đã nhìn thấy tập kiểm từ khi nào?",
+      "sources": [
+        "sklearn-leakage"
+      ],
+      "visual": {
+        "labels": [
+          "DỮ LIỆU",
+          "BỘ CHUẨN HÓA"
+        ]
+      }
+    },
+    {
+      "id": "leak",
+      "seconds": 10,
+      "treatment": "diagram",
+      "title": "Một đường rò dễ bỏ qua",
+      "line": "Nếu fit trên toàn bộ dữ liệu, thông tin của tập kiểm đã đi vào bộ chuẩn hóa.",
+      "caption": "Mô hình có thể chưa đọc trực tiếp tập kiểm. Bước xử lý trước đã dùng tập đó.",
+      "sources": [
+        "sklearn-leakage"
+      ],
+      "visual": {
+        "labels": [
+          "TOÀN BỘ",
+          "FIT"
+        ]
+      }
+    },
+    {
+      "id": "split",
+      "seconds": 10,
+      "treatment": "diagram",
+      "title": "Chia dữ liệu trước",
+      "line": "Tách phần luyện và phần kiểm trước khi gọi fit.",
+      "caption": "Đặt phần kiểm sang một bên. Hãy nhìn lại dữ liệu bạn truyền cho bộ chuẩn hóa.",
+      "sources": [
+        "sklearn-leakage"
+      ],
+      "visual": {
+        "labels": [
+          "TẬP LUYỆN",
+          "TẬP KIỂM"
+        ]
+      }
+    },
+    {
+      "id": "fit",
+      "seconds": 12,
+      "treatment": "diagram",
+      "title": "Fit trên tập luyện",
+      "line": "Học tham số chuẩn hóa từ phần luyện rồi biến đổi phần luyện.",
+      "caption": "Một cách viết trong scikit-learn là dùng fit_transform trên tập luyện.",
+      "sources": [
+        "sklearn-leakage"
+      ],
+      "visual": {
+        "labels": [
+          "TẬP LUYỆN",
+          "FIT",
+          "TRANSFORM"
+        ]
+      }
+    },
+    {
+      "id": "apply",
+      "seconds": 12,
+      "treatment": "diagram",
+      "title": "Dùng lại bộ đã fit",
+      "line": "Đưa tập kiểm qua transform của chính bộ chuẩn hóa vừa học.",
+      "caption": "Nếu gọi fit lại trên tập kiểm, bạn đã thay đổi phép biến đổi dùng để đánh giá.",
+      "sources": [
+        "sklearn-leakage"
+      ],
+      "visual": {
+        "labels": [
+          "TẬP KIỂM",
+          "TRANSFORM"
+        ]
+      }
+    },
+    {
+      "id": "try",
+      "seconds": 8,
+      "treatment": "cta",
+      "title": "Mở notebook của bạn",
+      "line": "Tìm dòng fit và kiểm tra tên tập dữ liệu được truyền vào.",
+      "caption": "Chia sẻ thứ tự chia tập, fit và transform trong cộng đồng QuanTechCap.",
+      "sources": [
+        "sklearn-leakage"
+      ],
+      "visual": {
+        "labels": [
+          "MỞ NOTEBOOK",
+          "KIỂM TRA"
+        ]
+      }
+    }
+  ],
+  "post_copy": {
+    "tiktok": "Bạn có chuẩn hóa trước khi chia tập? Tìm dòng fit trong notebook và kiểm xem nó dùng tập nào. #quanttrading",
+    "facebook_page": "Khi rà lại một backtest, hãy tìm bước học phép chuẩn hóa. Bạn tách tập ở đâu và gọi fit trên phần nào? Chia sẻ thứ tự thao tác của bạn. #quanttrading",
+    "youtube": "Cách tự kiểm bước chuẩn hóa trước khi đánh giá mô hình. Theo dõi đường đi từ tập luyện sang tập kiểm rồi thử lại trên notebook của bạn."
+  },
+  "written_post": {
+    "title": "Ngăn rò rỉ dữ liệu khi chuẩn hóa trước backtest",
+    "source_ids": [
+      "sklearn-leakage"
+    ],
+    "post_copy": {
+      "facebook_page": "Trong notebook backtest, tập kiểm có thể lọt vào quá trình luyện ngay ở bước chuẩn hóa. Hãy tìm dòng fit của bộ chuẩn hóa và đọc tên tập truyền vào. Nếu đó là toàn bộ dữ liệu, hãy chia tập trước. Fit trên tập luyện, rồi dùng chính bộ đó để transform tập kiểm. Bạn có thể chỉ đúng hai dòng trong notebook nơi việc này xảy ra không? #quanttrading",
+      "zalo": "Bài tập rà notebook hôm nay. Tìm dòng chia tập và dòng fit của bộ chuẩn hóa. Fit phải chỉ đọc phần luyện. Khi xử lý phần kiểm, dùng lại bộ đã fit và gọi transform. Ghi lại tên hai biến đầu vào để lần sau bạn có thể tự soát."
+    }
+  }
+}

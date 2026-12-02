@@ -22,3 +22,5 @@ cut. NEEDS_REVIEW covers missing editorial evidence. BLOCKED covers a checker
 that cannot run. READY requires all applicable gates and exact-master evidence.
 Approve only through the local review form after actual human viewing/listening;
 do not manufacture a human sign-off or reuse approval after a brief/hash change.
+
+For a reference-qualified THC series, run the configured reference-edit workflow before sending a master to the human reviewer. Read each failed rule and the scene timecode in reference-feedback.json, edit, then requalify the encoded artifact. Missing or stale evidence keeps the candidate with THC AutoEdit. In Outputs, inspect the matched reference comparison and audition the word, motion and encoded cue together.

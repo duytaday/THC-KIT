@@ -1,0 +1,17 @@
+{
+  "id": "qtc-navy-editorial@1.3.0",
+  "parent": "49f3eee45d1e64f0b687cbd27bc5bbc6355e68567c54533533fb736dd2ef6ead",
+  "stage": "candidate",
+  "catalog": {
+    "buying-power": "development",
+    "editorial-quote": "development"
+  },
+  "files": {},
+  "hyperframes": "0.9.33",
+  "inherited_files": {
+    "index.html": "cba52230bb6c5fe73243bb0d9d2fdbc4e45f2c1f10524a5b891f4786ad283312",
+    "gsap.min.js": "3d1bea374ab1b703cc5c4105358eec63c4465efdc573931dc116e34a0a190c1b",
+    "real-return.js": "434a212225302f87957d8fc526c7c61d22671e0d7112774e287e985e55e9740f"
+  },
+  "composition": "v6-editorial"
+}
